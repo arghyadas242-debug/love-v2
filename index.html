@@ -1,0 +1,2352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOVE.v2 — ASCII & 3D Taubin Heart Experience</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      background-color: #050205;
+      color: #e5e7eb;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+    }
+    .code-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: #06060b;
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: #4a1930;
+      border-radius: 4px;
+    }
+
+    /* Outro letter-by-letter pop-in spring animation */
+    .pop-letter {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(14px) scale(0.55);
+      filter: blur(6px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  filter 0.45s ease-out;
+    }
+    .pop-letter.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0px);
+    }
+    .glow-title {
+      text-shadow: 0 0 18px rgba(255, 77, 141, 0.75), 0 0 38px rgba(255, 62, 115, 0.4);
+    }
+    .glow-sub {
+      text-shadow: 0 0 12px rgba(255, 165, 203, 0.55);
+    }
+    .cursor-blink {
+      display: inline-block;
+      width: 6px;
+      height: 12px;
+      background: #ff4d8d;
+      vertical-align: middle;
+      margin-left: 2px;
+      animation: blink 0.9s steps(2, start) infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body class="bg-[#050205] text-gray-200 flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- ===================================================================== -->
+  <!-- 1. MAIN VISUAL STAGE (Act 1 2D ASCII Canvas + Act 2 Three.js WebGL)   -->
+  <!-- ===================================================================== -->
+  <section id="stageContainer" class="relative w-full flex-1 min-h-0 bg-[#050205] overflow-hidden cursor-grab active:cursor-grabbing">
+
+    <!-- Act 2: Three.js WebGL Canvas -->
+    <canvas id="webglCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+    <!-- Act 3: ASCII Envelope -> Burn -> Red Rose Canvas -->
+    <canvas id="letterCanvas" class="absolute inset-0 w-full h-full block pointer-events-none"></canvas>
+
+    <!-- Act 1: 2D Neon Pink ASCII Heart Canvas -->
+    <canvas id="asciiCanvas" class="absolute inset-0 w-full h-full block pointer-events-none transition-opacity duration-700"></canvas>
+
+    <!-- Top-Right Minimal Glassmorphism Controls -->
+    <div class="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0e060b]/65 backdrop-blur-md border border-[#ff4d8d]/25 shadow-lg">
+      <button data-mode="full" class="act-btn px-2 py-1 text-[10px] sm:text-[11px] font-semibold rounded-lg bg-[#ff3e73]/25 text-[#ff8cb8] border border-[#ff3e73]/60 transition cursor-pointer">
+        Full
+      </button>
+      <button data-mode="act1" class="act-btn px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#160c12]/80 hover:bg-[#2a1521] text-gray-300 border border-[#361b29] transition cursor-pointer">
+        Act 1: ASCII
+      </button>
+      <button data-mode="act2" class="act-btn px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#160c12]/80 hover:bg-[#2a1521] text-gray-300 border border-[#361b29] transition cursor-pointer">
+        Act 2: 3D
+      </button>
+      <button data-mode="act3" class="act-btn px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#160c12]/80 hover:bg-[#2a1521] text-gray-300 border border-[#361b29] transition cursor-pointer">
+        Act 3: Letter
+      </button>
+      <button data-mode="outro" class="act-btn px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#160c12]/80 hover:bg-[#2a1521] text-gray-300 border border-[#361b29] transition cursor-pointer">
+        Outro
+      </button>
+
+      <span class="h-4 w-[1px] bg-[#3b1c2c] mx-0.5 hidden sm:inline-block"></span>
+
+      <button id="btnPlay" class="px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold rounded-lg bg-[#ff3e73] hover:bg-[#ff5988] text-white transition cursor-pointer">
+        ▶ Play
+      </button>
+      <button id="btnReplayTop" class="px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#1d0e16]/85 hover:bg-[#331625] text-[#f0bdd3] border border-[#4a1c33] transition cursor-pointer" title="Replay from start">
+        ↺
+      </button>
+      <button id="btnMute" class="px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#1d0e16]/85 hover:bg-[#331625] text-[#f0bdd3] border border-[#4a1c33] transition cursor-pointer">
+        Mute
+      </button>
+      <button id="btnToggleCode" class="px-2.5 py-1 text-[10px] sm:text-[11px] font-mono-code font-semibold rounded-lg bg-[#14141f]/85 hover:bg-[#222236] text-[#9be7ff] border border-[#2d344d] transition cursor-pointer">
+        &lt;/&gt; Hide
+      </button>
+    </div>
+
+    <!-- Act 2 Stage 5 Outro: Left-to-Right Letter Pop-In -->
+    <div id="outroOverlay" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center px-4 text-center opacity-0 transition-opacity duration-500">
+      <div id="outroLine1" class="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white glow-title mb-3"></div>
+      <div id="outroLine2" class="text-base sm:text-xl md:text-2xl font-medium tracking-wide text-[#ffd6e7] glow-sub mb-8"></div>
+      <button id="btnReplayGift" class="pointer-events-auto opacity-0 translate-y-2 transition-all duration-700 px-5 py-2.5 rounded-full bg-[#ff3e73]/90 hover:bg-[#ff5484] text-white text-xs sm:text-sm font-semibold tracking-wide shadow-[0_0_25px_rgba(255,62,115,0.55)] border border-[#ff8eb0]/50 cursor-pointer">
+        ↺ Replay Gift
+      </button>
+    </div>
+
+    <!-- Initial "Tap to Start with Music" Welcome Overlay -->
+    <div id="startOverlay" class="absolute inset-0 z-30 bg-[#050205]/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center transition-opacity duration-500">
+      <div class="mb-2 text-[11px] font-mono-code tracking-[0.25em] uppercase text-[#ff70a3]">
+        LOVE.v2 · Interactive Gift
+      </div>
+      <h2 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mb-2 glow-title">
+        I love you &lt;3
+      </h2>
+      <p class="text-xs sm:text-sm text-gray-400 max-w-md mb-6">
+        Act 1: 60 FPS Neon ASCII Heart &rarr; Act 2: 3D Boids &amp; 112-Language Taubin Heart
+      </p>
+      <button id="btnStartExperience" class="px-6 py-3 rounded-full bg-gradient-to-r from-[#ff2e6d] to-[#ff6699] hover:from-[#ff427b] hover:to-[#ff7aa6] text-white font-bold text-sm tracking-wide shadow-[0_0_30px_rgba(255,46,109,0.5)] transition transform hover:scale-105 cursor-pointer">
+        ▶ Tap to Start with Music
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 2. COMPACT DARK ROSE NOW PLAYING & SYNCED LYRICS BAR                  -->
+  <!-- ===================================================================== -->
+  <section class="w-full bg-[#12060c] border-t border-[#361425] px-3 sm:px-4 py-1.5 shrink-0 z-20">
+    <div class="w-full flex flex-col gap-1">
+      <div class="flex items-center justify-between gap-3">
+        <!-- Left: Equalizer + Song Info + Synced Lyrics -->
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="flex items-center gap-[3px] h-7 shrink-0">
+            <div class="eq-bar w-[3.5px] bg-[#ff4d8d] rounded-full transition-all duration-75" style="height: 10px;"></div>
+            <div class="eq-bar w-[3.5px] bg-[#ff4d8d] rounded-full transition-all duration-75" style="height: 18px;"></div>
+            <div class="eq-bar w-[3.5px] bg-[#ff4d8d] rounded-full transition-all duration-75" style="height: 14px;"></div>
+            <div class="eq-bar w-[3.5px] bg-[#ff4d8d] rounded-full transition-all duration-75" style="height: 22px;"></div>
+            <div class="eq-bar w-[3.5px] bg-[#ff4d8d] rounded-full transition-all duration-75" style="height: 12px;"></div>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 text-[11px]">
+              <span id="syncBadge" class="font-mono-code text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#3b1024] text-[#ff99c2] border border-[#752247] shrink-0">
+                TIMED SYNC
+              </span>
+              <span id="songTitleDisplay" class="font-bold text-[#ffb3d1] truncate">
+                JMSN • Love Me
+              </span>
+              <span id="timeDisplay" class="font-mono-code text-[#b37b94] shrink-0">
+                [00:00]
+              </span>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-baseline sm:gap-3 mt-0.5 min-w-0">
+              <div id="currLyricDisplay" class="text-xs sm:text-sm font-bold text-white truncate">
+                ♪ Love me
+              </div>
+              <div id="nextLyricDisplay" class="text-[11px] italic text-[#8f657a] truncate hidden sm:block">
+                Next: Love me
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Local MP3 / WAV & LRC Upload Buttons -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <label class="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-[#240d19] hover:bg-[#381427] text-[#f5c2d7] border border-[#541e3a] transition cursor-pointer" title="Upload MP3 / WAV">
+            ♪ MP3
+            <input id="audioUpload" type="file" accept="audio/*" class="hidden" />
+          </label>
+          <label class="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-[#240d19] hover:bg-[#381427] text-[#f5c2d7] border border-[#541e3a] transition cursor-pointer" title="Upload LRC Lyrics">
+            LRC
+            <input id="lrcUpload" type="file" accept=".lrc,.txt" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="w-full h-[3px] bg-[#290f1d] rounded-full overflow-hidden">
+        <div id="lyricProgressBar" class="h-full bg-gradient-to-r from-[#ff2e6d] to-[#ff85b3] rounded-full transition-all duration-75" style="width: 0%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 3. COMPACT VS CODE LIVE CODE INSPECTOR (Open by Default)              -->
+  <!-- ===================================================================== -->
+  <section id="codePanel" class="w-full h-[148px] min-h-[125px] max-h-[168px] bg-[#0a0a0f] border-t border-[#1e1e2b] flex flex-col shrink-0 transition-all duration-300">
+    <!-- macOS Window Bar + File Tabs -->
+    <div class="flex items-center justify-between px-3 py-1 bg-[#0e0e16] border-b border-[#1c1c28] overflow-x-auto">
+      <div class="flex items-center gap-3 shrink-0">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#ff5f56]"></span>
+          <span class="w-2 h-2 rounded-full bg-[#ffbd2e]"></span>
+          <span class="w-2 h-2 rounded-full bg-[#27c93f]"></span>
+        </div>
+        <div id="codeTabs" class="flex items-center gap-1 font-mono-code text-[10px] sm:text-[11px]">
+          <button data-tab="heart.py" class="code-tab px-2 py-0.5 rounded-t text-[#ff8cb8] bg-[#18121d] border-b-2 border-[#ff4d8d] cursor-pointer">heart.py</button>
+          <button data-tab="flock.js" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">flock.js</button>
+          <button data-tab="heart.js" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">heart.js</button>
+          <button data-tab="words.glsl" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">words.glsl</button>
+          <button data-tab="phrases.json" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">phrases.json</button>
+          <button data-tab="dissolve.glsl" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">dissolve.glsl</button>
+          <button data-tab="letter.py" class="code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer">letter.py</button>
+        </div>
+      </div>
+      <div class="hidden sm:flex items-center gap-3 font-mono-code text-[10px] text-gray-500 shrink-0 pl-4">
+        <span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#27c93f]"></span> live</span>
+        <span id="codeStatusLabel">Python · 60 fps</span>
+      </div>
+    </div>
+
+    <!-- Live Syntax-Highlighted Code Body -->
+    <div id="codeBody" class="code-scroll flex-1 overflow-y-auto px-3 py-1.5 font-mono-code text-[10.5px] sm:text-[11px] leading-[15.5px]">
+      <!-- Rendered dynamically -->
+    </div>
+  </section>
+
+  <!-- Hidden HTML5 Audio Element for Custom MP3/WAV Uploads -->
+  <audio id="htmlAudio" src="./song.mp3" preload="auto" loop></audio>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. SHARED DATA: 112 LANGUAGES & JMSN - "LOVE ME" SYNCED LYRICS
+    // =========================================================================
+    const LANGUAGES_ALL = [
+      "Ami tomake bhalobashi",         "Main tumse pyaar karta hoon",
+      "Ti amo",                        "Je t'aime",
+      "Te quiero",                     "Ich liebe dich",
+      "Wo ai ni",                      "Aishiteru",
+      "Saranghae",                     "S'agapo",
+      "Seni seviyorum",                "Te dua",
+      "Eu te amo",                     "Ya lyublyu tebya",
+      "Ana behibek",                   "Nenu ninnu premistunnanu",
+      "Naan unnai kadhalikkiren",      "Njan ninne premikkunnu",
+      "Naanu ninnannu preetisuttene",  "Mi tujhyavar prem karto",
+      "Hu tane prem karu chu",         "Main tenu pyaar karda haan",
+      "Mu tumaku bhala pae",           "Moi tumak bhal pau",
+      "Ma timilai maya garchu",        "Mama oyata adarei",
+      "Aham tvam snehayami",           "Main aapse mohabbat karta hoon",
+      "T'estimo",                      "Ek is lief vir jou",
+      "Eg elska thig",                 "Mahal kita",
+      "Ik hou van jou",                "Jag alskar dig",
+      "Jeg elsker deg",                "Jeg elsker dig",
+      "Mina rakastan sinua",           "Kocham cie",
+      "Szeretlek",                     "Te iubesc",
+      "Miluji te",                     "Lubim ta",
+      "Volim te",                      "Ljubim te",
+      "Obicham te",                    "Te sakam",
+      "Ya tebe kokhayu",               "Ya cyabe kakhayu",
+      "Es milu tevi",                  "As tave myliu",
+      "Ma armastan sind",              "Inhobbok",
+      "Ta gra agam duit",              "Tha gaol agam ort",
+      "Rwy'n dy garu di",              "Maite zaitut",
+      "Eu te quero",                   "Naku penda",
+      "Ani ohev otach",                "Dooset daram",
+      "Za ta sara meena kawam",        "Ez hej te dikim",
+      "Men seni sevaman",              "Men seni jaqsy koremin",
+      "Men seni suyom",                "Men seni soyyan",
+      "Man turo dust medoram",         "Bi chamd khairtai",
+      "Anh yeu em",                    "Phom rak khun",
+      "Khom sralanh anak",             "Khouy hak chao",
+      "Chit pa de",                    "Aku cinta kamu",
+      "Saya cinta padamu",             "Aloha wau ia oe",
+      "Aroha ahau ki a koe",           "Ou te alofa ia te oe",
+      "Ofa atu",                       "Mi amor bo",
+      "Mwen renmen ou",                "Ndimakukonda",
+      "Ngiyakuthanda",                 "Ke a go rata",
+      "Ndinokuda",                     "Ina son ki",
+      "Mo ni fe re",                   "A huru m gi n'anya",
+      "Ewedo che",                     "Waan ku jeclahay",
+      "Tiako ianao",                   "Me qvarxar",
+      "Yes kez sirum em",              "Men seni sevirem",
+      "Mi amas vin",                   "Te amo",
+      "Ik haad fan dei",               "Ech hun dech gaer",
+      "Ch'tieng bae",                  "Gihigugma tika",
+      "Palangga ta ikaw",              "Ay-ayaten ka",
+      "Kaluguran daka",                "Namumutan ta ka",
+      "Kaluoy ko nimo",                "Inaro taka",
+      "Taim i' ngra leat",             "Graim thu",
+      "My a'th kar",                   "Aishiteru yo",
+      "Saranghaeyo",                   "Ngo oi nei",
+      "Gwa ai li"
+    ];
+
+    const DEFAULT_LYRICS = [
+      [0.50,  "Love me"],
+      [3.50,  "Love me"],
+      [6.50,  "Love me"],
+      [9.50,  "Love me, oh baby"],
+      [12.50, "Love me, love me"],
+      [15.50, "Love me, love me"],
+      [18.50, "Love me, yeah, yeah"],
+      [22.00, "Yeah, yeah, oh baby"],
+      [25.00, "Love me, oh love me"],
+      [28.00, "Love me, love me"],
+      [31.00, "Love me, yeah, yeah"],
+      [35.50, "Oh baby, love me"],
+      [38.50, "Oh love me, love me"],
+      [41.50, "Love me, oh baby"],
+      [44.50, "Yeah, yeah, won't you say that you love me"],
+      [60.50, "Swear you gonna love me"],
+      [63.50, "Give you a little honey"],
+      [66.50, "Make you spend a little money"],
+      [69.50, "You don't need it anyway, no"],
+      [72.50, "Not for nothing"],
+      [75.50, "You know I'ma keep it coming"],
+      [78.50, "I'ma keep this party running"],
+      [81.50, "You ain't even gotta say, no"],
+      [106.50, "I want you to love me"],
+      [110.50, "Love me"],
+      [113.50, "Love me"],
+      [116.50, "Love me, oh baby"]
+    ];
+
+    const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+    const smoothstep = (x) => {
+      const c = clamp(x, 0, 1);
+      return c * c * (3 - 2 * c);
+    };
+
+    let seed = 1337;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+
+    function getBeat(t) {
+      const phase = (t * (72 / 60)) % 1.0;
+      const t1 = Math.exp(-Math.pow((phase - 0.12) / 0.06, 2));
+      const t2 = 0.65 * Math.exp(-Math.pow((phase - 0.28) / 0.07, 2));
+      return t1 + t2;
+    }
+
+    // =========================================================================
+    // 2. TIMELINE & MODE MANAGEMENT
+    // =========================================================================
+    const ACT1_DUR = 16.0;
+    const ACT2_FLOCK_END = 5.5;
+    const ACT2_ASSEMBLE_END = 10.5;
+    const ACT2_ORBIT_END = 18.5;
+    const ACT2_DISSOLVE_END = 23.0;
+
+    let currentMode = "full";
+    let timelineStart = performance.now();
+    let manualTab = null;
+    let lastAutoTab = "";
+
+    const asciiCanvas = document.getElementById("asciiCanvas");
+    const letterCanvas = document.getElementById("letterCanvas");
+    const webglCanvas = document.getElementById("webglCanvas");
+    const stageContainer = document.getElementById("stageContainer");
+    const outroOverlay = document.getElementById("outroOverlay");
+    const outroLine1 = document.getElementById("outroLine1");
+    const outroLine2 = document.getElementById("outroLine2");
+    const btnReplayGift = document.getElementById("btnReplayGift");
+    const btnReplayTop = document.getElementById("btnReplayTop");
+    const startOverlay = document.getElementById("startOverlay");
+
+    function buildPopSpans(container, text) {
+      container.innerHTML = "";
+      const spans = [];
+      for (const ch of text) {
+        const s = document.createElement("span");
+        s.className = "pop-letter";
+        s.innerHTML = ch === " " ? "&nbsp;" : ch.replace("<", "&lt;");
+        container.appendChild(s);
+        spans.push(s);
+      }
+      return spans;
+    }
+    const line1Spans = buildPopSpans(outroLine1, "This is for you <3");
+    const line2Spans = buildPopSpans(outroLine2, "A little gift from me");
+
+    function resetOutro() {
+      outroOverlay.style.opacity = "0";
+      line1Spans.forEach((s) => s.classList.remove("visible"));
+      line2Spans.forEach((s) => s.classList.remove("visible"));
+      btnReplayGift.style.opacity = "0";
+      btnReplayGift.style.transform = "translateY(8px)";
+    }
+
+    function updateOutroReveal(outroT) {
+      outroOverlay.style.opacity = "1";
+      line1Spans.forEach((span, i) => {
+        if (outroT >= i * 0.065) span.classList.add("visible");
+      });
+      line2Spans.forEach((span, i) => {
+        if (outroT >= 1.45 + i * 0.055) span.classList.add("visible");
+      });
+      if (outroT >= 3.1) {
+        btnReplayGift.style.opacity = "1";
+        btnReplayGift.style.transform = "translateY(0)";
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      manualTab = null;
+      lastAutoTab = "";
+      timelineStart = performance.now();
+      resetOutro();
+      document.querySelectorAll(".act-btn").forEach((btn) => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? "act-btn px-2 py-1 text-[10px] sm:text-[11px] font-semibold rounded-lg bg-[#ff3e73]/25 text-[#ff8cb8] border border-[#ff3e73]/60 transition cursor-pointer"
+          : "act-btn px-2 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg bg-[#160c12]/80 hover:bg-[#2a1521] text-gray-300 border border-[#361b29] transition cursor-pointer";
+      });
+    }
+
+    document.querySelectorAll(".act-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    btnReplayGift.addEventListener("click", () => {
+      setMode("full");
+      if (usingUploadedAudio) {
+        htmlAudio.currentTime = 0;
+        if (isPlaying) htmlAudio.play().catch(() => {});
+      }
+    });
+
+    btnReplayTop.addEventListener("click", () => {
+      setMode(currentMode);
+      if (usingUploadedAudio) {
+        htmlAudio.currentTime = 0;
+        if (isPlaying) htmlAudio.play().catch(() => {});
+      }
+    });
+
+    // =========================================================================
+    // 3. ACT 1 ENGINE: 60 FPS NEON PINK ASCII HEART (2D CANVAS)
+    // =========================================================================
+    const A_ROWS = 44, A_COLS = 90;
+    const A_W = 720, A_H = 528;
+    const A_CW = A_W / A_COLS, A_CH = A_H / A_ROWS;
+    const ASCII_CHARS = " .:-=+*#%@01";
+    const MATRIX_CHARS = "01.:-=+*#<>/?&@";
+    const PALETTE = [
+      [16, 2, 8],
+      [110, 10, 38],
+      [195, 22, 68],
+      [255, 62, 122],
+      [255, 168, 198],
+      [255, 228, 212],
+      [255, 250, 248]
+    ];
+    const SLOT_COORDS = [
+      [7, 23], [7, 54], [9, 19], [9, 51], [11, 14], [11, 51],
+      [14, 14], [14, 65], [17, 13], [17, 65], [19, 14], [19, 65],
+      [21, 16], [21, 64], [24, 18], [24, 60], [27, 21], [27, 56],
+      [30, 26], [33, 32]
+    ];
+
+    function palColor(t, out) {
+      const s = clamp(t, 0, 1) * (PALETTE.length - 1);
+      const i = Math.floor(s), n = Math.min(i + 1, PALETTE.length - 1), f = s - i;
+      out[0] = PALETTE[i][0] * (1 - f) + PALETTE[n][0] * f;
+      out[1] = PALETTE[i][1] * (1 - f) + PALETTE[n][1] * f;
+      out[2] = PALETTE[i][2] * (1 - f) + PALETTE[n][2] * f;
+    }
+
+    function buildAct1PhraseMask(scaleY, fontSize, y1, y2, scaleX = 0.92, threshold = 0.22) {
+      const SS = 6, off = document.createElement("canvas");
+      off.width = A_COLS * SS; off.height = A_ROWS * SS;
+      const octx = off.getContext("2d");
+      octx.fillStyle = "#000"; octx.fillRect(0, 0, off.width, off.height);
+      octx.fillStyle = "#fff"; octx.textAlign = "center"; octx.textBaseline = "middle";
+      octx.font = `900 ${fontSize}px 'Arial Black', Impact, 'Segoe UI Black', Arial, sans-serif`;
+      for (const [text, cy] of [["I love", y1], ["you", y2]]) {
+        octx.save();
+        octx.translate(off.width / 2, cy);
+        octx.scale(scaleX, scaleY);
+        octx.fillText(text, 0, 0);
+        octx.restore();
+      }
+      const img = octx.getImageData(0, 0, off.width, off.height).data;
+      const mask = new Float32Array(A_ROWS * A_COLS);
+      for (let r = 0; r < A_ROWS; r++) {
+        for (let c = 0; c < A_COLS; c++) {
+          let sum = 0;
+          for (let sy = 0; sy < SS; sy++) {
+            for (let sx = 0; sx < SS; sx++) {
+              sum += img[((r * SS + sy) * off.width + (c * SS + sx)) * 4];
+            }
+          }
+          const v = (sum / (SS * SS * 255)) * 1.6;
+          mask[r * A_COLS + c] = v < threshold ? 0 : Math.min(1, v);
+        }
+      }
+      return mask;
+    }
+
+    const act1PhraseMask = buildAct1PhraseMask(1.08, 118, 90, 180);
+    const act1CenterMask = buildAct1PhraseMask(0.95, 54, A_ROWS * 6 * 0.42, A_ROWS * 6 * 0.58, 0.85, 0.30);
+
+    const { sdf: act1SDF, heartIn: act1In, centerDim: act1Dim } = (() => {
+      const N = 400, px = new Float32Array(N), py = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const th = (i / N) * Math.PI * 2, s = Math.sin(th);
+        px[i] = 16 * s * s * s * 17.8;
+        py[i] = -(13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th)) * 14.8 - 18;
+      }
+      const sdf = new Float32Array(A_ROWS * A_COLS);
+      const heartIn = new Float32Array(A_ROWS * A_COLS);
+      const centerDim = new Float32Array(A_ROWS * A_COLS);
+      for (let r = 0; r < A_ROWS; r++) {
+        const gy = (r - (A_ROWS - 1) / 2) * A_CH;
+        for (let c = 0; c < A_COLS; c++) {
+          const gx = (c - (A_COLS - 1) / 2) * A_CW;
+          let md = Infinity, ins = false;
+          for (let i = 0, j = N - 1; i < N; j = i++) {
+            const dx = gx - px[i], dy = gy - py[i], d2 = dx * dx + dy * dy;
+            if (d2 < md) md = d2;
+            if (((py[i] > gy) !== (py[j] > gy)) && (gx < ((px[j] - px[i]) * (gy - py[i])) / (py[j] - py[i] + 1e-9) + px[i])) ins = !ins;
+          }
+          const idx = r * A_COLS + c;
+          sdf[idx] = ins ? -Math.sqrt(md) : Math.sqrt(md);
+          heartIn[idx] = ins ? 1 : 0;
+          const cd = Math.hypot((r - 23.0) / 8.0, (c - 44.5) / 16.5);
+          centerDim[idx] = clamp(0.32 + 0.68 * smoothstep((cd - 0.55) / 0.55), 0.32, 1);
+        }
+      }
+      return { sdf, heartIn, centerDim };
+    })();
+
+    const act1Rnd = new Float32Array(A_ROWS * A_COLS);
+    const act1Chars = new Uint8Array(A_ROWS * A_COLS);
+    for (let i = 0; i < A_ROWS * A_COLS; i++) {
+      act1Rnd[i] = rand();
+      act1Chars[i] = Math.floor(rand() * ASCII_CHARS.length);
+    }
+
+    // Full-width Matrix Rain streams (covers ultrawide viewports edge-to-edge)
+    const act1Streams = [];
+    for (let c = 0; c < 260; c++) {
+      if (c % 2 === 0 || rand() < 0.45) {
+        act1Streams.push({
+          col: c,
+          speed: 7 + rand() * 10,
+          offset: rand() * 90,
+          length: 7 + Math.floor(rand() * 10),
+          seed: Math.floor(rand() * 1000)
+        });
+      }
+    }
+
+    const act1Particles = [];
+    const act1HeartIdx = [];
+    for (let i = 0; i < A_ROWS * A_COLS; i++) if (act1In[i] > 0.5) act1HeartIdx.push(i);
+    for (let r = 0; r < A_ROWS; r++) {
+      for (let c = 0; c < A_COLS; c++) {
+        if (act1PhraseMask[r * A_COLS + c] > 0.28) {
+          const pick = act1HeartIdx[Math.floor(rand() * act1HeartIdx.length)];
+          act1Particles.push({ r0: r, c0: c, r1: Math.floor(pick / A_COLS), c1: pick % A_COLS, delay: rand() * 0.35, swirl: rand() * 13 - 6.5, extra: rand() * 0.5 });
+        }
+      }
+    }
+
+    const act1MiniHearts = Array.from({ length: 22 }, () => ({
+      x: 40 + rand() * (A_W - 80),
+      y: rand() * A_H,
+      speed: 35 + rand() * 50,
+      phase: rand() * Math.PI * 2,
+      size: [11, 13, 15][Math.floor(rand() * 3)]
+    }));
+
+    const act1Ctx = asciiCanvas.getContext("2d");
+    const act1Bloom = document.createElement("canvas");
+    act1Bloom.width = A_W; act1Bloom.height = A_H;
+    const act1Bctx = act1Bloom.getContext("2d");
+    const act1Bloom4 = document.createElement("canvas");
+    act1Bloom4.width = Math.floor(A_W / 4); act1Bloom4.height = Math.floor(A_H / 4);
+    const act1Bctx4 = act1Bloom4.getContext("2d");
+    const act1Bloom8 = document.createElement("canvas");
+    act1Bloom8.width = Math.floor(A_W / 8); act1Bloom8.height = Math.floor(A_H / 8);
+    const act1Bctx8 = act1Bloom8.getContext("2d");
+    const act1Bloom16 = document.createElement("canvas");
+    act1Bloom16.width = Math.floor(A_W / 16); act1Bloom16.height = Math.floor(A_H / 16);
+    const act1Bctx16 = act1Bloom16.getContext("2d");
+
+    const aLum = new Float32Array(A_ROWS * A_COLS);
+    const aRgb = new Float32Array(A_ROWS * A_COLS * 3);
+    const tmpC = [0, 0, 0];
+
+    function renderAct1(t, alphaGlobal) {
+      const cw = asciiCanvas.width, ch = asciiCanvas.height;
+      act1Ctx.clearRect(0, 0, cw, ch);
+      if (alphaGlobal <= 0.01) return "love";
+
+      aLum.fill(0); aRgb.fill(0);
+      const beatVal = getBeat(t);
+      let sceneName = "love", heroAlpha = 0, heartsAmp = 0, overlays = [];
+
+      if (t < 3.2) {
+        sceneName = "phrase";
+        const u = t / 3.2;
+        const sweepPos = (1.2 * (t * 0.5)) % 1.6 - 0.2;
+        for (let r = 0; r < A_ROWS; r++) {
+          for (let c = 0; c < A_COLS; c++) {
+            const i = r * A_COLS + c, m = act1PhraseMask[i];
+            if (m > 0) {
+              const p = smoothstep(u * 3 - (c / 90) * 0.8 - act1Rnd[i] * 0.4);
+              const flick = 0.8 + 0.2 * Math.sin(t * 9 + act1Rnd[i] * 40);
+              const sweep = Math.exp(-Math.pow((c / 90 - sweepPos) / 0.07, 2));
+              const g = clamp(m * (p * flick + 0.55 * sweep * p), 0, 1);
+              aLum[i] = g;
+              const grad = clamp(0.88 - ((c / 90) * 0.32 + (r / 44) * 0.28) + 0.25 * sweep, 0.25, 1.0);
+              palColor(grad, tmpC);
+              aRgb[i * 3] = tmpC[0]; aRgb[i * 3 + 1] = tmpC[1]; aRgb[i * 3 + 2] = tmpC[2];
+            }
+          }
+        }
+      } else if (t < 6.6) {
+        sceneName = "form";
+        const u = (t - 3.2) / 3.4;
+        const aIn = smoothstep((u - 0.3) / 0.65), gIn = smoothstep((u - 0.35) / 0.65);
+        for (let i = 0; i < A_ROWS * A_COLS; i++) {
+          const d = act1SDF[i] - beatVal * 3.8;
+          const rim = Math.exp(-((d + 2.5) * (d + 2.5)) / 48);
+          const halo = Math.exp(-Math.max(d, 0) / 13) * 0.30;
+          const intr = d <= 2 ? (0.48 + 0.34 * Math.exp(-Math.max(-d, 0) / 34)) : 0;
+          aLum[i] = clamp((intr + rim * 0.72 + halo) * aIn, 0, 1);
+          palColor(clamp(0.24 + rim * 0.62 * gIn + (d <= 0 ? 0.08 : 0), 0, 0.92), tmpC);
+          aRgb[i * 3] = tmpC[0]; aRgb[i * 3 + 1] = tmpC[1]; aRgb[i * 3 + 2] = tmpC[2];
+        }
+        const trailFade = 1 - smoothstep((u - 0.52) / 0.48);
+        if (trailFade > 0.01) {
+          for (const lag of [0.15, 0.10, 0.05, 0.0]) {
+            for (let k = 0; k < act1Particles.length; k++) {
+              const pt = act1Particles[k];
+              const e = smoothstep((u - lag - pt.delay) / 0.55);
+              const dr = pt.r1 - pt.r0, dc = pt.c1 - pt.c0, norm = Math.hypot(dc, dr * 2) + 1e-6;
+              const side = pt.swirl * Math.sin(Math.PI * e);
+              const ri = clamp(Math.round(pt.r0 + dr * e + (dc / norm) * side * 0.5), 0, A_ROWS - 1);
+              const ci = clamp(Math.round(pt.c0 + dc * e - (2 * dr / norm) * side), 0, A_COLS - 1);
+              let b = clamp((1 - e) + (0.95 - 0.4 * pt.extra) * smoothstep((u - 0.35) / 0.5), 0, 1);
+              b *= clamp(1 - lag * 2.2, 0.1, 1) * trailFade;
+              const idx = ri * A_COLS + ci;
+              if (b > aLum[idx]) {
+                aLum[idx] = b;
+                palColor(0.55 + 0.45 * b, tmpC);
+                aRgb[idx * 3] = tmpC[0]; aRgb[idx * 3 + 1] = tmpC[1]; aRgb[idx * 3 + 2] = tmpC[2];
+              }
+            }
+          }
+        }
+      } else {
+        const isFinale = t >= 12.8;
+        sceneName = isFinale ? "finale" : "love";
+        const u = clamp((t - 6.6) / 9.4, 0, 1);
+        const finaleU = isFinale ? clamp((t - 12.8) / 3.2, 0, 1) : 0;
+        const waveAmp = isFinale ? smoothstep(finaleU * 2.5) : 0;
+        heartsAmp = isFinale ? smoothstep(finaleU * 2.0) : 0;
+        heroAlpha = smoothstep((u - 0.12) * 3.0);
+
+        for (let r = 0; r < A_ROWS; r++) {
+          for (let c = 0; c < A_COLS; c++) {
+            const i = r * A_COLS + c;
+            const d = act1SDF[i] - beatVal * 3.8;
+            const rim = Math.exp(-((d + 2.5) * (d + 2.5)) / 48);
+            const halo = Math.exp(-Math.max(d, 0) / 13) * 0.30;
+            let intr = d <= 2 ? (0.48 + 0.34 * Math.exp(-Math.max(-d, 0) / 34)) : 0;
+            if (heroAlpha > 0.05) intr *= act1Dim[i];
+            let lumVal = intr + rim * 0.72 + halo;
+            if (waveAmp > 0.01 && act1In[i] > 0.5) {
+              lumVal += waveAmp * 0.28 * Math.sin(c * 0.24 - t * 6.5 + r * 0.16);
+            }
+            aLum[i] = clamp(lumVal, 0, 1);
+            palColor(clamp(0.24 + rim * 0.62 + (d <= 0 ? 0.08 : 0), 0, 0.92), tmpC);
+            aRgb[i * 3] = tmpC[0]; aRgb[i * 3 + 1] = tmpC[1]; aRgb[i * 3 + 2] = tmpC[2];
+          }
+        }
+
+        // Blend grid-rendered glowing LED "I love / you" directly into the heart matrix
+        if (heroAlpha > 0.02) {
+          for (let i = 0; i < A_ROWS * A_COLS; i++) {
+            const cm = act1CenterMask[i];
+            if (cm > 0) {
+              const flick = 0.92 + 0.08 * Math.sin(t * 11 + act1Rnd[i] * 30);
+              const txtLum = cm * heroAlpha * flick;
+              if (txtLum > 0.12) {
+                aLum[i] = Math.max(aLum[i], txtLum);
+                palColor(clamp(0.86 + 0.14 * txtLum, 0, 1), tmpC);
+                aRgb[i * 3] = tmpC[0]; aRgb[i * 3 + 1] = tmpC[1]; aRgb[i * 3 + 2] = tmpC[2];
+              }
+            }
+          }
+        }
+
+        const cyclePhase = Math.max(0, u * 12 - 1.5);
+        const cycleStep = Math.floor(cyclePhase);
+        const cycleFrac = cyclePhase - cycleStep;
+        for (let i = 0; i < SLOT_COORDS.length; i++) {
+          const startU = i * 0.036;
+          if (u < startU) break;
+          const [r, c] = SLOT_COORDS[i];
+          const fullPhrase = i === 4 ? LANGUAGES_ALL[0] : LANGUAGES_ALL[(i + cycleStep * 5) % LANGUAGES_ALL.length];
+          const typeFrac = (cycleStep > 0 && i !== 4)
+            ? clamp(cycleFrac / 0.45, 0, 1)
+            : clamp((u - startU) / 0.12, 0, 1);
+          const nChars = Math.min(fullPhrase.length, Math.max(1, Math.floor(typeFrac * fullPhrase.length)));
+          overlays.push({ r, c, phrase: fullPhrase.slice(0, nChars), fullPhrase });
+        }
+      }
+
+      const scale = Math.min(cw / A_W, ch / A_H);
+      const offX = (cw - A_W * scale) / 2;
+      const offY = (ch - A_H * scale) / 2;
+      const dissolve = 1.0 - alphaGlobal;
+
+      // Full-Screen Pink Matrix Rain (edge-to-edge across the entire viewport)
+      const cellW = A_CW * scale;
+      const cellH = A_CH * scale;
+      const fullCols = Math.ceil(cw / cellW);
+      const fullRows = Math.ceil(ch / cellH);
+      const mTick = Math.floor(t * 10);
+
+      act1Ctx.save();
+      act1Ctx.font = `700 ${Math.max(9, 10.5 * scale)}px 'JetBrains Mono', monospace`;
+      act1Ctx.textAlign = "left";
+      act1Ctx.textBaseline = "top";
+
+      for (const st of act1Streams) {
+        if (st.col >= fullCols) continue;
+        const span = fullRows + st.length + 6;
+        const headR = (t * st.speed + st.offset) % span;
+        const px = st.col * cellW;
+
+        for (let step = 0; step < st.length; step++) {
+          const r = Math.floor(headR) - step;
+          if (r < 0 || r >= fullRows) continue;
+          const py = r * cellH;
+
+          // Skip cells where the centered heart is glowing
+          const hr = Math.floor((py - offY) / cellH);
+          const hc = Math.floor((px - offX) / cellW);
+          if (hr >= 0 && hr < A_ROWS && hc >= 0 && hc < A_COLS && aLum[hr * A_COLS + hc] > 0.05) {
+            continue;
+          }
+
+          const ratio = 1 - step / st.length;
+          const inten = Math.pow(ratio, 1.7) * alphaGlobal;
+          act1Ctx.fillStyle = step === 0
+            ? `rgba(220,120,165,${alphaGlobal})`
+            : `rgba(115,16,54,${inten})`;
+          act1Ctx.fillText(
+            MATRIX_CHARS[(st.seed + r * 3 + mTick) % MATRIX_CHARS.length],
+            px,
+            py
+          );
+        }
+      }
+      act1Ctx.restore();
+
+      // Centered ASCII Heart + Dissolve Drift
+      act1Ctx.save();
+      act1Ctx.translate(offX, offY);
+      act1Ctx.scale(scale, scale);
+
+      act1Bctx.clearRect(0, 0, A_W, A_H);
+      act1Bctx.font = "700 10.5px 'JetBrains Mono', Consolas, monospace";
+      act1Bctx.textAlign = "left";
+      act1Bctx.textBaseline = "top";
+
+      act1Ctx.font = "700 10.5px 'JetBrains Mono', Consolas, monospace";
+      act1Ctx.textAlign = "left";
+      act1Ctx.textBaseline = "top";
+
+      const tick = Math.floor(t * 14);
+      for (let r = 0; r < A_ROWS; r++) {
+        for (let c = 0; c < A_COLS; c++) {
+          const i = r * A_COLS + c;
+          const cellFade = clamp(1.0 - (dissolve * 1.45 - act1Rnd[i] * 0.45), 0, 1);
+          const v = aLum[i] * cellFade;
+          if (v > 0.05) {
+            const cr = Math.min(255, Math.floor(aRgb[i * 3]));
+            const cg = Math.min(255, Math.floor(aRgb[i * 3 + 1]));
+            const cb = Math.min(255, Math.floor(aRgb[i * 3 + 2]));
+            const driftX = dissolve * (18 + act1Rnd[i] * 35);
+            const driftY = -dissolve * (14 + act1Rnd[i] * 28);
+
+            const rampIdx = Math.min(ASCII_CHARS.length - 1, Math.floor(v * (ASCII_CHARS.length - 1)));
+            const flickerOffset = ((act1Chars[i] + tick) % 3) - 1;
+            const chIdx = Math.max(1, Math.min(ASCII_CHARS.length - 1, rampIdx + flickerOffset));
+            const ch = ASCII_CHARS[chIdx];
+
+            const gx = c * A_CW + driftX;
+            const gy = r * A_CH + driftY;
+            act1Ctx.fillStyle = `rgba(${cr},${cg},${cb},${cellFade})`;
+            act1Ctx.fillText(ch, gx, gy);
+
+            if (v > 0.25) {
+              act1Bctx.fillStyle = `rgba(${cr},${cg},${cb},${cellFade})`;
+              act1Bctx.fillText(ch, gx, gy);
+            }
+          }
+        }
+      }
+
+      // Rising glowing ♥ symbols during Finale
+      if (heartsAmp > 0.02 && alphaGlobal > 0.05) {
+        const ha = heartsAmp * alphaGlobal;
+        act1Ctx.save();
+        act1Ctx.textAlign = "center";
+        act1Ctx.textBaseline = "middle";
+        act1Ctx.shadowColor = `rgba(255, 85, 148, ${ha})`;
+        act1Ctx.shadowBlur = 10;
+        act1Ctx.fillStyle = `rgba(255, 92, 152, ${ha})`;
+        act1Bctx.save();
+        act1Bctx.textAlign = "center";
+        act1Bctx.textBaseline = "middle";
+        act1Bctx.fillStyle = `rgba(255, 85, 148, ${ha})`;
+        for (const mh of act1MiniHearts) {
+          const hy = ((mh.y - t * mh.speed) % A_H + A_H) % A_H;
+          const hx = ((mh.x + Math.sin(t * 2.2 + mh.phase) * 14) % A_W + A_W) % A_W;
+          const hFont = `700 ${mh.size}px 'Segoe UI Symbol', Arial, sans-serif`;
+          act1Ctx.font = hFont;
+          act1Ctx.fillText("♥", hx, hy);
+          act1Bctx.font = hFont;
+          act1Bctx.fillText("♥", hx, hy);
+        }
+        act1Bctx.restore();
+        act1Ctx.restore();
+      }
+
+      // 3-Pass Additive Neon Bloom (1/4, 1/8, 1/16 downscales)
+      act1Ctx.save();
+      act1Ctx.globalCompositeOperation = "lighter";
+      act1Ctx.imageSmoothingEnabled = true;
+      const bloomPasses = [
+        [act1Bloom4, act1Bctx4, 0.58],
+        [act1Bloom8, act1Bctx8, 0.46],
+        [act1Bloom16, act1Bctx16, 0.36]
+      ];
+      for (const [bCanvas, bCtx, bAlpha] of bloomPasses) {
+        bCtx.clearRect(0, 0, bCanvas.width, bCanvas.height);
+        bCtx.drawImage(act1Bloom, 0, 0, bCanvas.width, bCanvas.height);
+        act1Ctx.globalAlpha = bAlpha;
+        act1Ctx.drawImage(bCanvas, 0, 0, A_W, A_H);
+      }
+      act1Ctx.restore();
+
+      // Typewriter Multilingual Phrases (Crisp glowing white text, NO dark pill boxes)
+      if (overlays.length > 0 && alphaGlobal > 0.05) {
+        act1Ctx.save();
+        act1Ctx.font = "700 13px 'JetBrains Mono', Consolas, monospace";
+        act1Ctx.textAlign = "left";
+        act1Ctx.textBaseline = "top";
+        act1Ctx.shadowColor = `rgba(255, 85, 150, ${alphaGlobal})`;
+        act1Ctx.shadowBlur = 10;
+        act1Ctx.fillStyle = `rgba(255, 248, 252, ${alphaGlobal})`;
+        for (const item of overlays) {
+          const fullW = act1Ctx.measureText(item.fullPhrase).width;
+          const px = Math.min(item.c * A_CW, A_W - fullW - 20);
+          const py = item.r * A_CH;
+          act1Ctx.fillText(item.phrase, px, py);
+        }
+        act1Ctx.restore();
+      }
+
+      act1Ctx.restore();
+      return sceneName;
+    }
+
+    // =========================================================================
+    // 4. ACT 2 ENGINE: THREE.JS 3D BOIDS + TAUBIN HEART + LED MATRIX + DISSOLVE
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({ canvas: webglCanvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x050205, 1);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050205, 0.055);
+
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
+    camera.position.set(0, 1.8, 7.2);
+
+    let isDragging = false;
+    let prevPointerX = 0, prevPointerY = 0;
+    let userOrbitYaw = 0, userOrbitPitch = 0;
+    let userZoomOffset = 0;
+
+    stageContainer.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      isDragging = true;
+      prevPointerX = e.clientX;
+      prevPointerY = e.clientY;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - prevPointerX;
+      const dy = e.clientY - prevPointerY;
+      prevPointerX = e.clientX;
+      prevPointerY = e.clientY;
+      userOrbitYaw += dx * 0.008;
+      userOrbitPitch = clamp(userOrbitPitch + dy * 0.006, -0.7, 0.7);
+    });
+    window.addEventListener("pointerup", () => { isDragging = false; });
+    stageContainer.addEventListener("wheel", (e) => {
+      userZoomOffset = clamp(userZoomOffset + e.deltaY * 0.003, -2.2, 3.0);
+    }, { passive: true });
+
+    const gridFloor = new THREE.GridHelper(34, 48, 0x3b1829, 0x16121d);
+    gridFloor.position.y = -2.35;
+    gridFloor.material.transparent = true;
+    gridFloor.material.opacity = 0.65;
+    scene.add(gridFloor);
+
+    // 4A. STAGE 1: 3,600 3D WIREFRAME BIRDS
+    const BIRD_COUNT = 3600;
+    const birdGeom = new THREE.BufferGeometry();
+    const birdVerts = new Float32Array([
+      -0.09, 0.025, 0.0,   0.0, 0.0, 0.045,   0.0, 0.0, -0.03,
+       0.09, 0.025, 0.0,   0.0, 0.0, -0.03,   0.0, 0.0, 0.045
+    ]);
+    birdGeom.setAttribute("position", new THREE.BufferAttribute(birdVerts, 3));
+    const birdMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      wireframe: false
+    });
+    const birdMesh = new THREE.InstancedMesh(birdGeom, birdMat, BIRD_COUNT);
+    scene.add(birdMesh);
+
+    const birdData = [];
+    for (let i = 0; i < BIRD_COUNT; i++) {
+      birdData.push({
+        phase: rand() * Math.PI * 2,
+        radius: 1.8 + rand() * 5.8,
+        speed: 0.45 + rand() * 0.45,
+        yOff: (rand() - 0.5) * 2.6,
+        waveFreq: 0.6 + rand() * 0.8,
+        scale: 0.65 + rand() * 0.85
+      });
+    }
+    const dummy = new THREE.Object3D();
+
+    // 4B. REAL 3D TAUBIN HEART SURFACE SAMPLER
+    function taubinF(x, y, z) {
+      const a = x * x + 2.25 * z * z + y * y - 1.0;
+      const y3 = y * y * y;
+      return a * a * a - x * x * y3 - 0.1125 * z * z * y3;
+    }
+
+    function sampleTaubinSurface(count) {
+      const positions = new Float32Array(count * 3);
+      const uvs = new Float32Array(count * 2);
+      const starts = new Float32Array(count * 3);
+      const seeds = new Float32Array(count);
+
+      for (let i = 0; i < count; i++) {
+        const u = rand() * 2.0 - 1.0;
+        const theta = rand() * Math.PI * 2.0;
+        const sinPhi = Math.sqrt(Math.max(0, 1.0 - u * u));
+        const dx = sinPhi * Math.cos(theta);
+        const dy = u;
+        const dz = sinPhi * Math.sin(theta);
+
+        let lo = 0.0, hi = 1.6;
+        for (let iter = 0; iter < 14; iter++) {
+          const mid = 0.5 * (lo + hi);
+          if (taubinF(dx * mid, dy * mid, dz * mid) < 0) lo = mid;
+          else hi = mid;
+        }
+        const r = 0.5 * (lo + hi);
+        const hx = dx * r * 1.55;
+        const hy = dy * r * 1.55 + 0.15;
+        const hz = dz * r * 1.55;
+
+        positions[i * 3] = hx;
+        positions[i * 3 + 1] = hy;
+        positions[i * 3 + 2] = hz;
+
+        const uCoord = (Math.atan2(hz, hx) / (Math.PI * 2)) + 0.5;
+        const vCoord = clamp((hy + 1.75) / 3.5, 0.0, 1.0);
+        uvs[i * 2] = uCoord;
+        uvs[i * 2 + 1] = vCoord;
+
+        const ang = rand() * Math.PI * 2;
+        const rad = 2.2 + rand() * 5.2;
+        starts[i * 3] = Math.cos(ang) * rad;
+        starts[i * 3 + 1] = (rand() - 0.5) * 2.8;
+        starts[i * 3 + 2] = Math.sin(ang) * rad;
+
+        seeds[i] = rand();
+      }
+      return { positions, uvs, starts, seeds };
+    }
+
+    // 4C. HIGH-RES 2048x1024 MULTILINGUAL TEXT TEXTURE
+    function buildMultilingualTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2048;
+      canvas.height = 1024;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.textBaseline = "middle";
+      const rows = 24;
+      const rowH = canvas.height / rows;
+      const colors = ["#ffffff", "#ffffff", "#ff66a3", "#ff4d8d", "#80e5ff"];
+
+      let langIdx = 0;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rowH + rowH * 0.5;
+        let x = (r % 2 === 0) ? 14 : -45;
+        ctx.font = (r % 3 === 0) ? "700 26px 'Inter', sans-serif" : "600 23px 'Inter', sans-serif";
+
+        while (x < canvas.width + 120) {
+          const phrase = (r === 10 && x > 450 && x < 700)
+            ? "Ami tomake bhalobashi"
+            : LANGUAGES_ALL[langIdx % LANGUAGES_ALL.length];
+          langIdx++;
+          const col = colors[(r + langIdx) % colors.length];
+          ctx.fillStyle = col;
+          ctx.fillText(phrase, x, y);
+          x += ctx.measureText(phrase).width + 38;
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    const multilingualTex = buildMultilingualTexture();
+
+    // 4D. 45,000 GPU STARDUST & LED DOT-MATRIX HEART PARTICLES
+    const PARTICLE_COUNT = 45000;
+    const heartData = sampleTaubinSurface(PARTICLE_COUNT);
+
+    const heartGeom = new THREE.BufferGeometry();
+    heartGeom.setAttribute("position", new THREE.BufferAttribute(heartData.positions, 3));
+    heartGeom.setAttribute("aStart", new THREE.BufferAttribute(heartData.starts, 3));
+    heartGeom.setAttribute("aUv", new THREE.BufferAttribute(heartData.uvs, 2));
+    heartGeom.setAttribute("aSeed", new THREE.BufferAttribute(heartData.seeds, 1));
+
+    const heartUniforms = {
+      uTime: { value: 0 },
+      uAssemble: { value: 0 },
+      uOrbitMode: { value: 0 },
+      uDissolve: { value: 0 },
+      uBeat: { value: 0 },
+      uOpacity: { value: 0 },
+      uTex: { value: multilingualTex }
+    };
+
+    const heartMat = new THREE.ShaderMaterial({
+      uniforms: heartUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 aStart;
+        attribute vec2 aUv;
+        attribute float aSeed;
+
+        uniform float uTime;
+        uniform float uAssemble;
+        uniform float uOrbitMode;
+        uniform float uDissolve;
+        uniform float uBeat;
+
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying float vSeed;
+        varying float vDepth;
+
+        vec3 flowField(vec3 p, float t) {
+          return vec3(
+            sin(p.y * 1.9 + t * 1.3) + cos(p.z * 1.5 - t * 0.9),
+            cos(p.x * 1.7 + t * 1.1) + sin(p.z * 1.8 + t * 0.8),
+            sin(p.x * 1.5 - t * 1.2) - cos(p.y * 1.6 + t * 1.0)
+          ) * 0.55;
+        }
+
+        void main() {
+          vUv = aUv;
+          vSeed = aSeed;
+
+          float delay = aSeed * 0.35;
+          float prog = clamp((uAssemble - delay) / (1.0 - delay), 0.0, 1.0);
+          float ease = prog * prog * (3.0 - 2.0 * prog);
+
+          float swirlAng = (1.0 - ease) * (4.5 + aSeed * 3.0);
+          float cs = cos(swirlAng), sn = sin(swirlAng);
+          vec3 swirledStart = vec3(
+            aStart.x * cs - aStart.z * sn,
+            aStart.y,
+            aStart.x * sn + aStart.z * cs
+          );
+
+          vec3 targetPos = position * (1.0 + uBeat * 0.045);
+          vec3 pos = mix(swirledStart, targetPos, ease);
+
+          float alpha = 1.0;
+          if (uDissolve > 0.001) {
+            float vanishThresh = (1.0 - aUv.y) * 0.45 + aSeed * 0.35;
+            float d = max(0.0, uDissolve * 1.65 - vanishThresh);
+            vec3 wind = vec3(1.55, 1.15, -0.45);
+            pos = pos + flowField(pos * 0.85, uTime) * d * 2.2 + wind * d * d * 1.35;
+            alpha = 1.0 - smoothstep(0.15, 1.35, d);
+          }
+
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+
+          vAlpha = alpha;
+          vDepth = -mvPosition.z;
+          float baseSize = mix(13.0, 18.0, uOrbitMode) * (0.75 + 0.5 * aSeed);
+          gl_PointSize = clamp(baseSize / max(1.2, -mvPosition.z), 1.5, 6.5);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uTex;
+        uniform float uOrbitMode;
+        uniform float uOpacity;
+        uniform float uTime;
+
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying float vSeed;
+        varying float vDepth;
+
+        void main() {
+          vec2 cxy = 2.0 * gl_PointCoord - 1.0;
+          float r2 = dot(cxy, cxy);
+          if (r2 > 1.0) discard;
+          float softDot = exp(-r2 * 2.6);
+
+          vec2 uv = vec2(fract(vUv.x * 2.0 + uTime * 0.015), vUv.y);
+          vec3 texCol = texture2D(uTex, uv).rgb;
+          float ink = max(texCol.r, max(texCol.g, texCol.b));
+
+          vec3 dustCol = mix(vec3(1.0, 0.30, 0.56), vec3(1.0, 0.92, 0.96), vSeed);
+          vec3 ledBase = vec3(0.42, 0.05, 0.16);
+          vec3 ledText = mix(ledBase, texCol * 1.45, smoothstep(0.12, 0.65, ink));
+
+          vec3 finalCol = mix(dustCol, ledText, uOrbitMode);
+          float alphaBoost = mix(0.68, mix(0.22, 1.0, smoothstep(0.12, 0.65, ink)), uOrbitMode);
+
+          gl_FragColor = vec4(finalCol, softDot * vAlpha * alphaBoost * uOpacity);
+        }
+      `
+    });
+
+    const heartPoints = new THREE.Points(heartGeom, heartMat);
+    scene.add(heartPoints);
+
+    const EMBER_COUNT = 320;
+    const emberPos = new Float32Array(EMBER_COUNT * 3);
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      emberPos[i * 3] = (rand() - 0.5) * 16;
+      emberPos[i * 3 + 1] = (rand() - 0.5) * 8;
+      emberPos[i * 3 + 2] = (rand() - 0.5) * 14;
+    }
+    const emberGeom = new THREE.BufferGeometry();
+    emberGeom.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
+    const emberMat = new THREE.PointsMaterial({
+      color: 0xff8ab4,
+      size: 0.06,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending
+    });
+    const emberPoints = new THREE.Points(emberGeom, emberMat);
+    scene.add(emberPoints);
+
+    function handleResize() {
+      const rect = stageContainer.getBoundingClientRect();
+      const w = Math.max(1, rect.width);
+      const h = Math.max(1, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      asciiCanvas.width = Math.floor(w * dpr);
+      asciiCanvas.height = Math.floor(h * dpr);
+
+      letterCanvas.width = Math.floor(w * dpr);
+      letterCanvas.height = Math.floor(h * dpr);
+
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener("resize", handleResize);
+
+    // =========================================================================
+    // 4B. ACT 3 ENGINE: ASCII ENVELOPE -> CLICK -> BURN -> RED ROSE (50x92)
+    // =========================================================================
+    const { renderAct3, clearAct3 } = (() => {
+      const ctx = letterCanvas.getContext("2d");
+
+      const ROWS = 50;
+      const COLS = 92;
+      const CELL_W = 9.5;
+      const CELL_H = 13.5;
+      const VIRT_W = Math.ceil(COLS * CELL_W);
+      const VIRT_H = Math.ceil(ROWS * CELL_H);
+
+      const ENV_RAMP = " .,:;-=+*#%@MW&8";
+      const ROSE_RAMP = " .:-=+*#%@&";
+      const SPARK_CHARS = ".*+:'-~";
+
+      const smooth = (x) => {
+        const c = clamp(x, 0, 1);
+        return c * c * (3 - 2 * c);
+      };
+      const lerp = (a, b, t) => a + (b - a) * t;
+
+      let lSeed = 4242;
+      function lRand() {
+        lSeed = (lSeed * 1664525 + 1013904223) >>> 0;
+        return lSeed / 4294967296;
+      }
+
+      const N = ROWS * COLS;
+      const cellRnd = new Float32Array(N);
+      const cellPhase = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        cellRnd[i] = lRand();
+        cellPhase[i] = lRand() * Math.PI * 2;
+      }
+
+      // 1. Envelope Geometry + Heart Stamp + Negative-Space "FOR YOU" Cutout
+      const ENV_L = 8, ENV_R = 83;
+      const ENV_T = 9, ENV_B = 41;
+      const ENV_CX = (ENV_L + ENV_R) * 0.5;
+      const ENV_CY = (ENV_T + ENV_B) * 0.5;
+      const ENV_W = ENV_R - ENV_L;
+      const ENV_H = ENV_B - ENV_T;
+      const STAMP_CX = ENV_CX;
+      const STAMP_CY = ENV_T + ENV_H * 0.48;
+
+      function isInsideHeartStamp(c, r) {
+        const hx = (c - STAMP_CX) / 4.8;
+        const hy = -(r - STAMP_CY) / 3.0;
+        const a = hx * hx + hy * hy - 1.0;
+        return (a * a * a - hx * hx * hy * hy * hy) <= 0.0;
+      }
+
+      const forYouCutout = (() => {
+        const SS = 4;
+        const off = document.createElement("canvas");
+        off.width = COLS * SS;
+        off.height = ROWS * SS;
+        const octx = off.getContext("2d");
+        octx.fillStyle = "#000";
+        octx.fillRect(0, 0, off.width, off.height);
+        octx.fillStyle = "#fff";
+        octx.textAlign = "center";
+        octx.textBaseline = "middle";
+        octx.font = "900 28px 'Arial Black', Impact, sans-serif";
+        octx.save();
+        octx.scale(1.18, 0.92);
+        octx.fillText("FOR YOU", (ENV_CX * SS) / 1.18, ((ENV_B - 5.2) * SS) / 0.92);
+        octx.restore();
+
+        const data = octx.getImageData(0, 0, off.width, off.height).data;
+        const mask = new Uint8Array(N);
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            let sum = 0;
+            for (let sy = 0; sy < SS; sy++) {
+              for (let sx = 0; sx < SS; sx++) {
+                sum += data[((r * SS + sy) * off.width + (c * SS + sx)) * 4];
+              }
+            }
+            if (sum / (SS * SS * 255) > 0.25) {
+              mask[r * COLS + c] = 1;
+            }
+          }
+        }
+        return mask;
+      })();
+
+      // 2. Sculpted ASCII Red Rose + Layered Silver-Sage Leaves
+      const ROSE_CX = 45.5;
+      const ROSE_CY = 16.2;
+
+      const roseType = new Uint8Array(N);
+      const roseLum = new Float32Array(N);
+      const roseLayer = new Float32Array(N);
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const idx = r * COLS + c;
+          const x = (c - ROSE_CX) / 17.5;
+          const y = (r - ROSE_CY) / 11.2;
+          const rad = Math.hypot(x, y);
+          const ang = Math.atan2(y, x);
+
+          const outerR =
+            0.95 +
+            0.10 * Math.cos(ang * 5.0 + 0.35) +
+            0.05 * Math.sin(ang * 3.0 - 0.7) -
+            0.10 * Math.max(0, y);
+
+          if (rad < outerR) {
+            const tier = Math.sin(rad * 16.5 - ang * 1.8 + Math.cos(ang * 3.0) * 1.0);
+            const curl = Math.cos(rad * 12.0 + ang * 2.5);
+            const ridge = tier * 0.58 + curl * 0.42;
+
+            if (ridge < -0.28 && rad > 0.22) {
+              continue;
+            }
+
+            const core = Math.exp(-rad * 2.3);
+            const shade = smooth((ridge + 0.32) / 1.15);
+            const light = clamp(0.68 - x * 0.20 - y * 0.16, 0.38, 1.0);
+            const val = clamp((0.35 + 0.65 * shade) * light + core * 0.25, 0.32, 1.0);
+
+            roseType[idx] = 1;
+            roseLum[idx] = val;
+            roseLayer[idx] = clamp(shade * 0.85 + core * 0.25, 0, 1);
+            continue;
+          }
+
+          if (r >= 27 && r <= 47) {
+            const st = (r - 27) / 20.0;
+            const stemX = ROSE_CX + Math.sin(st * 2.4) * 1.3 - st * 0.5;
+            if (Math.abs(c - stemX) < 1.15) {
+              roseType[idx] = 2;
+              roseLum[idx] = clamp(0.82 - st * 0.18, 0.45, 0.90);
+              roseLayer[idx] = 0.6;
+              continue;
+            }
+
+            const leafDefs = [
+              { cx: stemX - 7.5, cy: 29.2, rx: 7.2, ry: 2.0, tilt:  0.22, side: -1 },
+              { cx: stemX + 7.5, cy: 29.2, rx: 7.2, ry: 2.0, tilt: -0.22, side:  1 },
+              { cx: stemX - 9.2, cy: 33.8, rx: 8.6, ry: 2.3, tilt:  0.18, side: -1 },
+              { cx: stemX + 9.2, cy: 34.4, rx: 8.6, ry: 2.3, tilt: -0.18, side:  1 },
+              { cx: stemX - 7.8, cy: 39.2, rx: 7.4, ry: 2.1, tilt:  0.20, side: -1 },
+              { cx: stemX + 7.4, cy: 40.0, rx: 7.0, ry: 2.0, tilt: -0.20, side:  1 },
+            ];
+
+            for (const lf of leafDefs) {
+              if ((lf.side < 0 && c >= stemX - 0.8) || (lf.side > 0 && c <= stemX + 0.8)) continue;
+              const dx = (c - lf.cx) / lf.rx;
+              const dy = (r - lf.cy - (c - lf.cx) * lf.tilt) / lf.ry;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < 1.0) {
+                const vein = Math.exp(-Math.abs(dy) * 2.8);
+                roseType[idx] = 3;
+                roseLum[idx] = clamp(0.46 + 0.48 * vein * (1.0 - Math.abs(dx) * 0.42), 0.35, 0.94);
+                roseLayer[idx] = vein;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Floating Embers & Morph Particles
+      const sparks = [];
+      for (let i = 0; i < 160; i++) {
+        sparks.push({
+          x: lRand() * VIRT_W,
+          y: lRand() * VIRT_H,
+          vx: (lRand() - 0.5) * 18,
+          vy: -12 - lRand() * 28,
+          phase: lRand() * Math.PI * 2,
+          warm: lRand() < 0.70,
+          ch: SPARK_CHARS[Math.floor(lRand() * SPARK_CHARS.length)]
+        });
+      }
+
+      const envPoints = [];
+      const rosePoints = [];
+      for (let r = ENV_T; r <= ENV_B; r++) {
+        for (let c = ENV_L; c <= ENV_R; c++) {
+          if ((r + c) % 2 === 0) envPoints.push([r, c]);
+        }
+      }
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (roseType[r * COLS + c] > 0) rosePoints.push([r, c]);
+        }
+      }
+
+      const morphParticles = [];
+      for (let i = 0; i < 420; i++) {
+        const ep = envPoints[Math.floor(lRand() * envPoints.length)];
+        const rp = rosePoints[Math.floor(lRand() * rosePoints.length)];
+        morphParticles.push({
+          r0: ep[0], c0: ep[1],
+          r1: rp[0], c1: rp[1],
+          delay: lRand() * 0.32,
+          swirl: (lRand() - 0.5) * 15,
+          ch: "*+:#@.-"[Math.floor(lRand() * 7)]
+        });
+      }
+
+      const mainBuf = document.createElement("canvas");
+      mainBuf.width = VIRT_W;
+      mainBuf.height = VIRT_H;
+      const mctx = mainBuf.getContext("2d");
+
+      const bloomBuf = document.createElement("canvas");
+      bloomBuf.width = VIRT_W;
+      bloomBuf.height = VIRT_H;
+      const bctx = bloomBuf.getContext("2d");
+
+      const blurSmall = [4, 8, 16].map((div) => {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.floor(VIRT_W / div));
+        c.height = Math.max(1, Math.floor(VIRT_H / div));
+        return { canvas: c, ctx: c.getContext("2d") };
+      });
+
+      function drawEnvelope(t, matProg, burnProg) {
+        const tick = Math.floor(t * 14);
+        const maxDist = Math.hypot(ENV_W * 0.52, ENV_H * 0.55);
+
+        for (let r = ENV_T; r <= ENV_B; r++) {
+          for (let c = ENV_L; c <= ENV_R; c++) {
+            const idx = r * COLS + c;
+
+            const reveal = smooth((matProg * 1.45 - cellRnd[idx] * 0.5) / 0.45);
+            if (reveal < 0.04) continue;
+
+            const distFromStamp = Math.hypot((c - STAMP_CX) * 0.85, (r - STAMP_CY) * 1.15) / maxDist;
+            const burnFront = burnProg * 1.55 - distFromStamp - cellRnd[idx] * 0.28;
+            if (burnFront > 0.34) continue;
+
+            if (forYouCutout[idx] === 1 && burnFront <= -0.18) {
+              continue;
+            }
+
+            const u = (c - ENV_L) / ENV_W;
+            const v = (r - ENV_T) / ENV_H;
+
+            const isBorder = r === ENV_T || r === ENV_B || c === ENV_L || c === ENV_R;
+            const isHeart = isInsideHeartStamp(c, r);
+
+            const flapY = ENV_T + (1.0 - Math.abs(u - 0.5) * 2.0) * (ENV_H * 0.49);
+            const dFlap = Math.abs(r - flapY);
+            if (dFlap < 0.72 && !isHeart && !isBorder && burnFront <= -0.18) {
+              continue;
+            }
+
+            const botY = ENV_B - (1.0 - Math.abs(u - 0.5) * 2.0) * (ENV_H * 0.40);
+            const dBot = Math.abs(r - botY);
+            if (dBot < 0.45 && r > STAMP_CY + 2.5 && !isBorder && burnFront <= -0.18) {
+              continue;
+            }
+
+            let lum = 0.62 + 0.24 * (1 - v) + 0.10 * Math.sin(u * Math.PI);
+            if (r < flapY) lum += 0.10;
+            if (isBorder) lum = 0.85;
+            lum *= (0.94 + 0.06 * Math.sin(t * 5 + cellPhase[idx])) * reveal;
+
+            let ch;
+            if (matProg < 0.75 && cellRnd[idx] > matProg) {
+              ch = ENV_RAMP[(tick + Math.floor(cellRnd[idx] * 30)) % ENV_RAMP.length];
+            } else if (isHeart) {
+              ch = "@#%*"[(r + c) % 4];
+            } else if (r === ENV_T || r === ENV_B || c === ENV_L || c === ENV_R) {
+              ch = "/";
+            } else {
+              const ci = clamp(Math.floor(lum * (ENV_RAMP.length - 1)), 2, ENV_RAMP.length - 1);
+              ch = ENV_RAMP[ci];
+            }
+
+            let cr, cg, cb;
+            let glowFire = false;
+
+            if (isHeart) {
+              cr = 232; cg = 42; cb = 92;
+              lum = Math.max(lum, 0.96 * reveal);
+            } else {
+              cr = 212; cg = 166; cb = 142;
+            }
+
+            let driftY = 0;
+            if (burnFront > -0.18) {
+              const heat = clamp((burnFront + 0.18) / 0.52, 0, 1);
+              if (heat < 0.35) {
+                const chf = heat / 0.35;
+                cr = lerp(cr, 70, chf);
+                cg = lerp(cg, 22, chf);
+                cb = lerp(cb, 12, chf);
+              } else {
+                const fl = (heat - 0.35) / 0.65;
+                cr = 255;
+                cg = lerp(95, 220, Math.sin(fl * Math.PI));
+                cb = lerp(25, 70, Math.sin(fl * Math.PI));
+                lum = clamp(1.0 - fl * 0.45, 0.25, 1.0);
+                driftY = -fl * (10 + cellRnd[idx] * 22);
+                ch = "*+#~:"[(tick + idx) % 5];
+                glowFire = true;
+              }
+            }
+
+            const px = c * CELL_W;
+            const py = r * CELL_H + driftY;
+            const alpha = clamp(lum, 0, 1);
+
+            mctx.fillStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${alpha.toFixed(3)})`;
+            mctx.fillText(ch, px, py);
+
+            if (glowFire || isHeart) {
+              bctx.fillStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${(alpha * (glowFire ? 0.92 : 0.45)).toFixed(3)})`;
+              bctx.fillText(ch, px, py);
+            }
+          }
+        }
+      }
+
+      function drawMouseCursor(t) {
+        if (t < 1.85 || t > 3.80) return;
+
+        const targetX = STAMP_CX * CELL_W + 4;
+        const targetY = STAMP_CY * CELL_H + 5;
+        const startX = VIRT_W * 0.82;
+        const startY = VIRT_H * 0.84;
+
+        const moveU = smooth((t - 1.85) / 1.25);
+        const mx = lerp(startX, targetX, moveU) + Math.sin(moveU * Math.PI) * 26;
+        const my = lerp(startY, targetY, moveU) - Math.sin(moveU * Math.PI) * 16;
+
+        const fadeIn = smooth((t - 1.85) / 0.35);
+        const fadeOut = t > 3.45 ? 1.0 - smooth((t - 3.45) / 0.28) : 1.0;
+        const alpha = fadeIn * fadeOut;
+
+        const isClicking = t >= 3.18 && t <= 3.50;
+        const clickPress = isClicking ? Math.sin(((t - 3.18) / 0.32) * Math.PI) : 0;
+        const scale = 1.0 - clickPress * 0.18;
+
+        if (t >= 3.24 && t <= 3.80) {
+          const ripU = (t - 3.24) / 0.56;
+          const ripR = 6 + ripU * 42;
+          mctx.save();
+          mctx.strokeStyle = `rgba(255, 195, 165, ${(1.0 - ripU).toFixed(3)})`;
+          mctx.lineWidth = 2.2;
+          mctx.beginPath();
+          mctx.arc(targetX, targetY, ripR, 0, Math.PI * 2);
+          mctx.stroke();
+          mctx.restore();
+        }
+
+        if (alpha <= 0.01) return;
+
+        mctx.save();
+        mctx.translate(mx, my);
+        mctx.scale(scale, scale);
+        mctx.globalAlpha = alpha;
+
+        mctx.beginPath();
+        mctx.moveTo(0, 0);
+        mctx.lineTo(0, 26);
+        mctx.lineTo(6.5, 20);
+        mctx.lineTo(12, 31);
+        mctx.lineTo(16, 29);
+        mctx.lineTo(10.5, 18);
+        mctx.lineTo(19, 18);
+        mctx.closePath();
+
+        mctx.fillStyle = "#ffffff";
+        mctx.fill();
+        mctx.lineWidth = 2;
+        mctx.strokeStyle = "#12080c";
+        mctx.stroke();
+        mctx.restore();
+      }
+
+      function drawRoseAndRays(t, roseProg) {
+        const tick = Math.floor(t * 8);
+        const breathe = 1.0 + Math.sin(t * 2.0) * 0.018;
+
+        const rayAlpha = smooth(roseProg * 1.25);
+        if (rayAlpha > 0.02) {
+          for (let r = 2; r < ROWS - 4; r++) {
+            const dy = r - ROSE_CY;
+            const isMainFlare = Math.abs(dy) < 0.7;
+
+            for (let c = 2; c < COLS - 2; c++) {
+              const idx = r * COLS + c;
+              if (roseType[idx] > 0) continue;
+
+              const dx = (c - ROSE_CX) * 0.65;
+              const dist = Math.hypot(dx, dy);
+
+              if (isMainFlare) {
+                const f = Math.exp(-Math.abs(dx) / 26.0) * rayAlpha;
+                if (f > 0.06) {
+                  const ch = f > 0.45 ? "=" : (f > 0.22 ? "-" : ".");
+                  mctx.fillStyle = `rgba(110, 155, 255, ${clamp(f * 0.95, 0, 0.95).toFixed(3)})`;
+                  mctx.fillText(ch, c * CELL_W, r * CELL_H);
+                  bctx.fillStyle = `rgba(90, 140, 255, ${clamp(f * 0.65, 0, 0.65).toFixed(3)})`;
+                  bctx.fillText(ch, c * CELL_W, r * CELL_H);
+                }
+                continue;
+              }
+
+              if (dist < 10.5 || dist > 36) continue;
+              const vertBand = Math.exp(-Math.pow(dy / 14.0, 2));
+              const pulse = 0.5 + 0.5 * Math.sin(dist * 0.65 - t * 2.8 + r * 0.4);
+              const dash = (c + r * 3) % 3 === 0 ? 1.0 : 0.35;
+              const v = vertBand * Math.exp(-(dist - 10.5) / 14.0) * pulse * dash * rayAlpha;
+
+              if (v > 0.14) {
+                const ch = v > 0.42 ? "-" : (v > 0.25 ? ":" : ".");
+                mctx.fillStyle = `rgba(72, 118, 225, ${clamp(v * 0.72, 0, 0.65).toFixed(3)})`;
+                mctx.fillText(ch, c * CELL_W, r * CELL_H);
+              }
+            }
+          }
+        }
+
+        if (roseProg <= 0.01) return;
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            const type = roseType[idx];
+            if (type === 0) continue;
+
+            const stagger = type === 1 ? cellRnd[idx] * 0.35 : 0.28 + ((r - 26) / 21) * 0.45;
+            const rev = smooth((roseProg * 1.45 - stagger) / 0.45);
+            if (rev < 0.04) continue;
+
+            const baseL = roseLum[idx];
+            const shimmer = 0.94 + 0.06 * Math.sin(t * 3.8 + cellPhase[idx]);
+            const lum = clamp(baseL * shimmer * rev, 0, 1);
+
+            let cr, cg, cb, ch;
+            if (type === 1) {
+              const layer = roseLayer[idx];
+              const hi = Math.pow(layer * lum, 1.35);
+              cr = lerp(165, 255, clamp(lum * 1.15, 0, 1));
+              cg = lerp(14, 72, hi);
+              cb = lerp(18, 42, hi);
+              const ci = clamp(Math.floor(lum * (ROSE_RAMP.length - 1)) + ((tick + idx) % 2), 2, ROSE_RAMP.length - 1);
+              ch = ROSE_RAMP[ci];
+            } else {
+              cr = lerp(95, 178, lum);
+              cg = lerp(128, 210, lum);
+              cb = lerp(138, 218, lum);
+              if (type === 2) ch = "|";
+              else ch = lum > 0.68 ? "#" : (lum > 0.48 ? "=" : "-");
+            }
+
+            const px = (ROSE_CX + (c - ROSE_CX) * (type === 1 ? breathe : 1.0)) * CELL_W;
+            const py = (ROSE_CY + (r - ROSE_CY) * (type === 1 ? breathe : 1.0)) * CELL_H;
+            const drawAlpha = clamp(0.75 + 0.25 * lum, 0, 1) * rev;
+
+            mctx.fillStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${drawAlpha.toFixed(3)})`;
+            mctx.fillText(ch, px, py);
+
+            if (type === 1 && lum > 0.68) {
+              bctx.fillStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${(drawAlpha * 0.42).toFixed(3)})`;
+              bctx.fillText(ch, px, py);
+            }
+          }
+        }
+      }
+
+      function drawMorphAndSparks(t, burstProg, sparkBoost) {
+        if (burstProg > 0.01 && burstProg < 0.99) {
+          const fadeOut = 1.0 - smooth((burstProg - 0.65) / 0.35);
+          for (let i = 0; i < morphParticles.length; i++) {
+            const p = morphParticles[i];
+            const e = smooth((burstProg - p.delay) / 0.68);
+            if (e <= 0.01 || e >= 0.99) continue;
+
+            const dr = p.r1 - p.r0;
+            const dc = p.c1 - p.c0;
+            const side = p.swirl * Math.sin(Math.PI * e);
+            const norm = Math.hypot(dc, dr) + 1e-5;
+            const r = p.r0 + dr * e + (dc / norm) * side * 0.45;
+            const c = p.c0 + dc * e - (dr / norm) * side * 0.65;
+
+            const alpha = Math.sin(Math.PI * e) * fadeOut;
+            const cr = 255;
+            const cg = Math.floor(lerp(130, 32, e));
+            const cb = Math.floor(lerp(40, 38, e));
+            mctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
+            mctx.fillText(p.ch, c * CELL_W, r * CELL_H);
+            bctx.fillStyle = `rgba(${cr},${cg},${cb},${(alpha * 0.8).toFixed(3)})`;
+            bctx.fillText(p.ch, c * CELL_W, r * CELL_H);
+          }
+        }
+
+        for (let i = 0; i < sparks.length; i++) {
+          const s = sparks[i];
+          const sx = (s.x + t * s.vx + VIRT_W * 10) % VIRT_W;
+          const sy = (s.y + t * s.vy + VIRT_H * 10) % VIRT_H;
+          const tw = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.8 + s.phase), 2);
+          const alpha = clamp(tw * (0.20 + sparkBoost * 0.55), 0, 0.90);
+
+          if (s.warm) {
+            mctx.fillStyle = `rgba(255, 115, 65, ${alpha.toFixed(3)})`;
+            if (alpha > 0.55) {
+              bctx.fillStyle = `rgba(255, 95, 50, ${(alpha * 0.5).toFixed(3)})`;
+              bctx.fillText(s.ch, sx, sy);
+            }
+          } else {
+            mctx.fillStyle = `rgba(170, 195, 240, ${(alpha * 0.55).toFixed(3)})`;
+          }
+          mctx.fillText(s.ch, sx, sy);
+        }
+      }
+
+      function clearAct3() {
+        if (letterCanvas.width > 0 && letterCanvas.height > 0) {
+          ctx.clearRect(0, 0, letterCanvas.width, letterCanvas.height);
+        }
+      }
+
+      function renderAct3(t, dimAlpha = 1.0, allowLoopFade = false) {
+        const cw = letterCanvas.width, ch = letterCanvas.height;
+        if (cw <= 0 || ch <= 0) return;
+
+        mctx.fillStyle = "#020204";
+        mctx.fillRect(0, 0, VIRT_W, VIRT_H);
+        bctx.clearRect(0, 0, VIRT_W, VIRT_H);
+
+        mctx.font = "700 11.5px 'JetBrains Mono', Consolas, monospace";
+        mctx.textAlign = "left";
+        mctx.textBaseline = "top";
+        bctx.font = mctx.font;
+        bctx.textAlign = "left";
+        bctx.textBaseline = "top";
+
+        const matProg = smooth(t / 1.7);
+        const burnProg = smooth((t - 3.40) / 3.0);
+        const burstProg = smooth((t - 4.0) / 2.9);
+        const roseProg = smooth((t - 5.2) / 2.7);
+        const loopFade = (allowLoopFade && t > 15.0) ? 1.0 - smooth((t - 15.0) / 1.0) : 1.0;
+        const outAlpha = loopFade * dimAlpha;
+
+        if (t < 6.5) {
+          drawEnvelope(t, matProg, burnProg);
+        }
+        drawMouseCursor(t);
+        drawRoseAndRays(t, roseProg);
+        drawMorphAndSparks(t, burstProg, burnProg * (1 - roseProg * 0.5) + roseProg * 0.3);
+
+        ctx.fillStyle = "#020204";
+        ctx.fillRect(0, 0, cw, ch);
+
+        const scale = Math.min(cw / VIRT_W, ch / VIRT_H) * 0.98;
+        const drawW = VIRT_W * scale;
+        const drawH = VIRT_H * scale;
+        const ox = (cw - drawW) * 0.5;
+        const oy = (ch - drawH) * 0.5;
+
+        ctx.save();
+        ctx.globalAlpha = outAlpha;
+        ctx.drawImage(mainBuf, ox, oy, drawW, drawH);
+
+        ctx.globalCompositeOperation = "lighter";
+        const bloomScale = lerp(0.85, 0.36, roseProg);
+        const alphas = [0.28 * bloomScale, 0.18 * bloomScale, 0.12 * bloomScale];
+        for (let i = 0; i < 3; i++) {
+          const { canvas: sCan, ctx: sCtx } = blurSmall[i];
+          sCtx.clearRect(0, 0, sCan.width, sCan.height);
+          sCtx.drawImage(bloomBuf, 0, 0, sCan.width, sCan.height);
+          ctx.globalAlpha = alphas[i] * outAlpha;
+          ctx.drawImage(sCan, ox, oy, drawW, drawH);
+        }
+        ctx.restore();
+      }
+
+      return { renderAct3, clearAct3 };
+    })();
+
+    // =========================================================================
+    // 5. AUDIO & SYNCED LYRICS CONTROLLER
+    // =========================================================================
+    const htmlAudio = document.getElementById("htmlAudio");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnMute = document.getElementById("btnMute");
+    const audioUpload = document.getElementById("audioUpload");
+    const lrcUpload = document.getElementById("lrcUpload");
+    const syncBadge = document.getElementById("syncBadge");
+    const songTitleDisplay = document.getElementById("songTitleDisplay");
+    const timeDisplay = document.getElementById("timeDisplay");
+    const currLyricDisplay = document.getElementById("currLyricDisplay");
+    const nextLyricDisplay = document.getElementById("nextLyricDisplay");
+    const lyricProgressBar = document.getElementById("lyricProgressBar");
+    const eqBars = document.querySelectorAll(".eq-bar");
+
+    let activeLyrics = DEFAULT_LYRICS;
+    let usingUploadedAudio = true;
+    let manualLrcLoaded = false;
+    let isPlaying = false;
+    let isMuted = false;
+
+    let audioCtx = null, masterGain = null, synthTimer = null, synthStep = 0;
+    const CHORDS = [
+      [174.61, 220.00, 261.63, 329.63],
+      [196.00, 246.94, 293.66, 392.00],
+      [164.81, 196.00, 246.94, 329.63],
+      [220.00, 261.63, 329.63, 392.00]
+    ];
+
+    function startSynthLoop() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = isMuted ? 0 : 0.22;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (synthTimer) clearInterval(synthTimer);
+
+      const trigger = () => {
+        if (!isPlaying || usingUploadedAudio || !audioCtx) return;
+        const chord = CHORDS[Math.floor(synthStep / 4) % CHORDS.length];
+        const note = chord[synthStep % chord.length];
+        const now = audioCtx.currentTime;
+
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(note, now);
+        env.gain.setValueAtTime(0.001, now);
+        env.gain.exponentialRampToValueAtTime(0.24, now + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(env); env.connect(masterGain);
+        osc.start(now); osc.stop(now + 0.48);
+
+        if (synthStep % 4 === 0) {
+          const bass = audioCtx.createOscillator();
+          const bEnv = audioCtx.createGain();
+          bass.type = "sine";
+          bass.frequency.setValueAtTime(chord[0] * 0.5, now);
+          bEnv.gain.setValueAtTime(0.001, now);
+          bEnv.gain.exponentialRampToValueAtTime(0.28, now + 0.04);
+          bEnv.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+          bass.connect(bEnv); bEnv.connect(masterGain);
+          bass.start(now); bass.stop(now + 1.45);
+        }
+        synthStep++;
+      };
+      trigger();
+      synthTimer = setInterval(trigger, 416);
+    }
+
+    function stopSynthLoop() {
+      if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
+    }
+
+    function syncAudioButtons() {
+      btnPlay.textContent = isPlaying ? "❚❚ Pause" : "▶ Play";
+      btnMute.textContent = isMuted ? "Unmute" : "Mute";
+    }
+
+    function startPlayback() {
+      isPlaying = true;
+      if (usingUploadedAudio) htmlAudio.play().catch(() => {});
+      else startSynthLoop();
+      syncAudioButtons();
+    }
+
+    document.getElementById("btnStartExperience").addEventListener("click", () => {
+      startOverlay.style.opacity = "0";
+      setTimeout(() => { startOverlay.style.display = "none"; }, 500);
+      timelineStart = performance.now();
+      startPlayback();
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (startOverlay.style.display !== "none") {
+        startOverlay.style.opacity = "0";
+        setTimeout(() => { startOverlay.style.display = "none"; }, 400);
+      }
+      isPlaying = !isPlaying;
+      if (usingUploadedAudio) {
+        if (isPlaying) htmlAudio.play().catch(() => {});
+        else htmlAudio.pause();
+      } else {
+        if (isPlaying) startSynthLoop();
+        else stopSynthLoop();
+      }
+      syncAudioButtons();
+    });
+
+    btnMute.addEventListener("click", () => {
+      isMuted = !isMuted;
+      htmlAudio.muted = isMuted;
+      if (masterGain) masterGain.gain.value = isMuted ? 0 : 0.22;
+      syncAudioButtons();
+    });
+
+    audioUpload.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      stopSynthLoop();
+      htmlAudio.src = URL.createObjectURL(file);
+      htmlAudio.muted = isMuted;
+      usingUploadedAudio = true;
+      isPlaying = true;
+      htmlAudio.play().catch(() => {});
+      songTitleDisplay.textContent = file.name.replace(/\.[^/.]+$/, "");
+      timelineStart = performance.now();
+      syncAudioButtons();
+    });
+
+    function parseLrcText(rawText) {
+      const parsed = [];
+      const rx = /\[(\d+):(\d+(?:\.\d+)?)\](.*)/;
+      for (const raw of rawText.split(/\r?\n/)) {
+        const m = raw.trim().match(rx);
+        if (m) {
+          const text = m[3].trim();
+          if (text) parsed.push([parseInt(m[1], 10) * 60 + parseFloat(m[2]), text]);
+        }
+      }
+      parsed.sort((a, b) => a[0] - b[0]);
+      return parsed;
+    }
+
+    fetch("./song.lrc")
+      .then((res) => (res.ok ? res.text() : Promise.reject()))
+      .then((text) => {
+        if (manualLrcLoaded) return;
+        const parsed = parseLrcText(text);
+        if (parsed.length) {
+          activeLyrics = parsed;
+          syncBadge.textContent = "LRC SYNC";
+        }
+      })
+      .catch(() => {});
+
+    lrcUpload.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const parsed = parseLrcText(reader.result);
+        if (parsed.length) {
+          manualLrcLoaded = true;
+          activeLyrics = parsed;
+          syncBadge.textContent = "LRC SYNC";
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    function updateLyricsUI(songSec, beatVal, t) {
+      const mins = String(Math.floor(songSec / 60)).padStart(2, "0");
+      const secs = String(Math.floor(songSec % 60)).padStart(2, "0");
+      timeDisplay.textContent = `[${mins}:${secs}]`;
+
+      const maxTs = activeLyrics[activeLyrics.length - 1][0] + 4.0;
+      const tPos = songSec % Math.max(maxTs, 1.0);
+      let idx = 0;
+      for (let i = 0; i < activeLyrics.length; i++) {
+        if (tPos >= activeLyrics[i][0]) idx = i;
+        else break;
+      }
+      const cStamp = activeLyrics[idx][0], cLine = activeLyrics[idx][1];
+      const nStamp = idx + 1 < activeLyrics.length ? activeLyrics[idx + 1][0] : cStamp + 3.5;
+      const nLine = idx + 1 < activeLyrics.length ? activeLyrics[idx + 1][1] : activeLyrics[0][1];
+      const prog = clamp((tPos - cStamp) / Math.max(0.4, nStamp - cStamp), 0, 1);
+
+      currLyricDisplay.textContent = `♪ ${cLine}`;
+      nextLyricDisplay.textContent = `Next: ${nLine}`;
+      lyricProgressBar.style.width = `${(prog * 100).toFixed(1)}%`;
+
+      const scale = isPlaying && !isMuted ? 1.0 : 0.3;
+      eqBars.forEach((bar, b) => {
+        const h = Math.round(5 + (14 + 14 * beatVal) * Math.abs(Math.sin(t * 7.5 + b * 1.1)) * scale);
+        bar.style.height = `${h}px`;
+      });
+    }
+
+    // =========================================================================
+    // 6. COMPACT VS CODE LIVE CODE INSPECTOR (Open by Default + Auto-Advance)
+    // =========================================================================
+    const CODE_FILES = {
+      "heart.py": {
+        lang: "Python · 60 fps",
+        lines: [
+          "# Act 1: 44x90 Neon Pink ASCII Heart + 112 Languages",
+          "def compose_heart_love(t, u):",
+          "    beat_val = get_beat(t)  # 72 BPM double-thump",
+          "    lum, rgb = back_field(beat_val, dim_center=True)",
+          "    for idx in range(20):",
+          "        phrase = LANGUAGES_ALL[0] if idx == 4 else LANGUAGES_ALL[(idx + step) % 112]",
+          "        draw_pill(phrase, SLOT_COORDS[idx])",
+          "    return lum, rgb"
+        ]
+      },
+      "flock.js": {
+        lang: "JavaScript · InstancedMesh",
+        lines: [
+          "// 3,600 wireframe birds · 3 rules (boids murmuration)",
+          "for (const b of birds) {",
+          "    const near = grid.neighbours(b, 0.9);   // spatial hash",
+          "    const sep = away(b, near, 0.3);         // 1. don't collide",
+          "    const ali = avgVel(near).sub(b.vel);    // 2. fly together",
+          "    const coh = centre(near).sub(b.pos);    // 3. stay close",
+          "    b.vel.add(sep.mul(0.85)).add(ali.mul(1.5)).add(coh.mul(1.0));",
+          "}"
+        ]
+      },
+      "heart.js": {
+        lang: "JavaScript · 3D Taubin Heart",
+        lines: [
+          "// the heart is a real 3D surface (Taubin heart)",
+          "const F = (x, y, z) => {",
+          "    const a = x*x + 2.25*z*z + y*y - 1;",
+          "    return a*a*a - x*x*y*y*y - 0.1125*z*z*y*y*y;",
+          "};",
+          "// every bird bursts into 45,000 stardust particles...",
+          "src = bird.positionAt(dissolveTime);",
+          "p = mix(swirl(src), taubinSurface(i), ease);"
+        ]
+      },
+      "words.glsl": {
+        lang: "GLSL · LED Dot-Matrix",
+        lines: [
+          "// 'I love you' in 112 languages as an LED dot-matrix",
+          "vec2 uv = vec2(fract(vUv.x * 2.0 + uTime * 0.015), vUv.y);",
+          "vec3 texCol = texture2D(uTex, uv).rgb;",
+          "float ink = max(texCol.r, max(texCol.g, texCol.b));",
+          "vec3 ledText = mix(vec3(0.42, 0.05, 0.16), texCol * 1.45, smoothstep(0.12, 0.65, ink));",
+          "gl_FragColor = vec4(ledText, softDot * vAlpha * uOpacity);"
+        ]
+      },
+      "phrases.json": {
+        lang: "JSON · 112 Languages",
+        lines: [
+          "{",
+          '  "Bengali": "Ami tomake bhalobashi",',
+          '  "Hindi": "Main tumse pyaar karta hoon",',
+          '  "Italian": "Ti amo",',
+          '  "French": "Je t\'aime",',
+          '  "Japanese": "Aishiteru",',
+          '  "Korean": "Saranghae",',
+          '  "total_languages": 112',
+          "}"
+        ]
+      },
+      "dissolve.glsl": {
+        lang: "GLSL · Curl-Noise Wind",
+        lines: [
+          "// let it go: the noise grows, the wind takes the dust",
+          "float d = max(0.0, uDissolve * 1.65 - vanishThresh);",
+          "vec3 wind = vec3(1.55, 1.15, -0.45);",
+          "pos = pos + flowField(pos * 0.85, uTime) * d * 2.2",
+          "          + wind * d * d * 1.35;",
+          "vAlpha = 1.0 - smoothstep(0.15, 1.35, d);",
+          "// This is for you <3 — A little gift from me"
+        ]
+      },
+      "letter.py": {
+        lang: "Python · Envelope → Rose",
+        lines: [
+          "# Act 3: 50x92 ASCII Envelope -> Burn -> Red Rose",
+          "def render_act3(t, rose_prog):",
+          "    burn_front = burn_prog * 1.55 - dist_from_stamp - rnd * 0.28",
+          "    if for_you_cutout[idx] and burn_front <= -0.18:",
+          "        return None  # negative-space 'FOR YOU' cutout",
+          "    tier = sin(rad * 16.5 - ang * 1.8 + cos(ang * 3.0))",
+          "    if tier * 0.58 + cos(rad * 12.0 + ang * 2.5) * 0.42 >= -0.28:",
+          "        draw_rose_petal(px, py, breathe=1.0 + sin(t * 2.0) * 0.018)"
+        ]
+      }
+    };
+
+    const codePanel = document.getElementById("codePanel");
+    const codeBody = document.getElementById("codeBody");
+    const codeStatusLabel = document.getElementById("codeStatusLabel");
+    const btnToggleCode = document.getElementById("btnToggleCode");
+    let lastRenderedTab = "";
+    let lastActiveLine = -1;
+    let codeVisible = true;
+
+    btnToggleCode.addEventListener("click", () => {
+      codeVisible = !codeVisible;
+      codePanel.style.display = codeVisible ? "flex" : "none";
+      btnToggleCode.textContent = codeVisible ? "</> Hide" : "</> Code";
+      handleResize();
+    });
+
+    document.querySelectorAll(".code-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        manualTab = tab.dataset.tab;
+        lastRenderedTab = "";
+        renderCodePanel(manualTab, 0);
+      });
+    });
+
+    function syntaxHighlight(line) {
+      const s = line.trimStart();
+      if (s.startsWith("#") || s.startsWith("//")) return "text-[#697082]";
+      if (/^(def |for |const |float |vec2 |vec3 |return )/.test(s)) return "text-[#ff7aa8]";
+      if (s.startsWith('"')) return "text-[#80e5ff]";
+      return "text-[#d0d5e2]";
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderCodePanel(autoTab, t) {
+      if (!codeVisible) return;
+      if (autoTab !== lastAutoTab) {
+        lastAutoTab = autoTab;
+        manualTab = null;
+      }
+      const tabKey = manualTab || autoTab;
+      const file = CODE_FILES[tabKey] || CODE_FILES["heart.py"];
+      const activeLine = Math.floor((t * 2.2) % file.lines.length);
+
+      if (tabKey === lastRenderedTab && activeLine === lastActiveLine) return;
+      lastRenderedTab = tabKey;
+      lastActiveLine = activeLine;
+
+      document.querySelectorAll(".code-tab").forEach((btn) => {
+        const isSel = btn.dataset.tab === tabKey;
+        btn.className = isSel
+          ? "code-tab px-2 py-0.5 rounded-t text-[#ff8cb8] bg-[#18121d] border-b-2 border-[#ff4d8d] cursor-pointer"
+          : "code-tab px-2 py-0.5 rounded-t text-gray-500 hover:text-gray-300 cursor-pointer";
+      });
+      codeStatusLabel.textContent = file.lang;
+
+      let html = "";
+      file.lines.forEach((ln, idx) => {
+        const isAct = idx === activeLine;
+        const bg = isAct ? "bg-[#2e1320] rounded" : "";
+        const cursor = isAct ? `<span class="cursor-blink"></span>` : "";
+        html += `<div class="flex whitespace-pre px-1.5 ${bg}">` +
+                `<span class="text-[#4c5163] select-none w-5 text-right mr-2.5">${idx + 1}</span>` +
+                `<span class="${syntaxHighlight(ln)}">${escapeHtml(ln)}${cursor}</span></div>`;
+      });
+      codeBody.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 7. MAIN 60 FPS ANIMATION LOOP
+    // =========================================================================
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const elapsed = (now - timelineStart) / 1000.0;
+      const beatVal = getBeat(elapsed);
+
+      let act1Alpha = 0;
+      let act2T = -1;
+      let autoTab = "heart.py";
+
+      if (currentMode === "act1") {
+        act1Alpha = 1.0;
+        renderAct1(elapsed % ACT1_DUR, 1.0);
+        clearAct3();
+        resetOutro();
+        autoTab = "heart.py";
+      } else if (currentMode === "act2") {
+        act1Alpha = 0;
+        act1Ctx.clearRect(0, 0, asciiCanvas.width, asciiCanvas.height);
+        clearAct3();
+        act2T = elapsed;
+      } else if (currentMode === "act3") {
+        act1Alpha = 0;
+        act1Ctx.clearRect(0, 0, asciiCanvas.width, asciiCanvas.height);
+        birdMesh.visible = false;
+        heartUniforms.uOpacity.value = 0;
+        resetOutro();
+        renderAct3(elapsed % 16.0, 1.0, true);
+        autoTab = "letter.py";
+      } else if (currentMode === "outro") {
+        act1Alpha = 0;
+        act1Ctx.clearRect(0, 0, asciiCanvas.width, asciiCanvas.height);
+        birdMesh.visible = false;
+        heartUniforms.uOpacity.value = 0;
+        const roseDim = 1.0 - 0.55 * smoothstep(elapsed / 1.2);
+        renderAct3(11.5 + elapsed, roseDim, false);
+        updateOutroReveal(elapsed);
+        autoTab = "letter.py";
+      } else {
+        if (elapsed < ACT1_DUR) {
+          act1Alpha = elapsed > ACT1_DUR - 2.2 ? clamp((ACT1_DUR - elapsed) / 2.2, 0, 1) : 1.0;
+          renderAct1(elapsed, act1Alpha);
+          clearAct3();
+          if (elapsed > ACT1_DUR - 2.2) act2T = elapsed - (ACT1_DUR - 2.2);
+          autoTab = "heart.py";
+        } else {
+          act1Alpha = 0;
+          act1Ctx.clearRect(0, 0, asciiCanvas.width, asciiCanvas.height);
+          const fullAct2T = elapsed - (ACT1_DUR - 2.2);
+          if (fullAct2T < ACT2_DISSOLVE_END) {
+            clearAct3();
+            act2T = fullAct2T;
+          } else {
+            const act3T = fullAct2T - ACT2_DISSOLVE_END;
+            birdMesh.visible = false;
+            heartUniforms.uOpacity.value = 0;
+            autoTab = "letter.py";
+            if (act3T < 11.5) {
+              resetOutro();
+              renderAct3(act3T, 1.0, false);
+            } else {
+              const outroT = act3T - 11.5;
+              const roseDim = 1.0 - 0.55 * smoothstep(outroT / 1.2);
+              renderAct3(act3T, roseDim, false);
+              updateOutroReveal(outroT);
+            }
+          }
+        }
+      }
+
+      // Render Act 2 Three.js Scene when active (ZERO text overlay during Bird Flock)
+      if (act2T >= 0) {
+        let camDist = 7.4;
+        let camY = 1.4;
+        let autoYaw = act2T * 0.22;
+
+        if (act2T < ACT2_FLOCK_END) {
+          autoTab = "flock.js";
+          birdMesh.visible = true;
+          birdMat.opacity = clamp(act2T / 0.8, 0, 0.92);
+          heartUniforms.uOpacity.value = 0;
+          camDist = 7.8;
+          camY = 1.6;
+        } else if (act2T < ACT2_ASSEMBLE_END) {
+          autoTab = "heart.js";
+          const u = (act2T - ACT2_FLOCK_END) / (ACT2_ASSEMBLE_END - ACT2_FLOCK_END);
+          birdMesh.visible = u < 0.45;
+          birdMat.opacity = clamp(1.0 - u / 0.45, 0, 1) * 0.9;
+
+          heartUniforms.uAssemble.value = u;
+          heartUniforms.uOrbitMode.value = smoothstep((u - 0.72) / 0.28);
+          heartUniforms.uDissolve.value = 0;
+          heartUniforms.uOpacity.value = smoothstep(u * 3.0);
+          camDist = 7.8 - smoothstep(u) * 2.5;
+          camY = 1.6 - smoothstep(u) * 1.25;
+        } else if (act2T < ACT2_ORBIT_END) {
+          const u = (act2T - ACT2_ASSEMBLE_END) / (ACT2_ORBIT_END - ACT2_ASSEMBLE_END);
+          autoTab = u < 0.55 ? "words.glsl" : "phrases.json";
+          birdMesh.visible = false;
+
+          heartUniforms.uAssemble.value = 1.0;
+          heartUniforms.uOrbitMode.value = 1.0;
+          heartUniforms.uDissolve.value = 0.0;
+          heartUniforms.uOpacity.value = 1.0;
+          camDist = 4.9 + Math.sin(u * Math.PI) * -0.45;
+          camY = 0.35 + Math.sin(act2T * 0.7) * 0.25;
+          autoYaw = act2T * 0.48;
+        } else if (act2T < ACT2_DISSOLVE_END) {
+          autoTab = "dissolve.glsl";
+          const u = (act2T - ACT2_ORBIT_END) / (ACT2_DISSOLVE_END - ACT2_ORBIT_END);
+          birdMesh.visible = false;
+
+          heartUniforms.uAssemble.value = 1.0;
+          heartUniforms.uOrbitMode.value = 1.0 - smoothstep(u * 2.5);
+          heartUniforms.uDissolve.value = u;
+          heartUniforms.uOpacity.value = 1.0 - smoothstep((u - 0.7) / 0.3);
+          camDist = 5.1 + u * 1.4;
+          camY = 0.4 + u * 0.5;
+        } else {
+          autoTab = "dissolve.glsl";
+          birdMesh.visible = false;
+          heartUniforms.uOpacity.value = 0;
+          camDist = 6.8;
+          camY = 0.9;
+          updateOutroReveal(act2T - ACT2_DISSOLVE_END);
+        }
+
+        if (birdMesh.visible) {
+          const tB = act2T;
+          for (let i = 0; i < BIRD_COUNT; i++) {
+            const b = birdData[i];
+            const ang = b.phase + tB * b.speed;
+            const waveY = Math.sin(ang * 2.0 + b.waveFreq * tB) * 0.75 + b.yOff;
+            const x = Math.cos(ang) * b.radius;
+            const z = Math.sin(ang) * b.radius * 0.75;
+            dummy.position.set(x, waveY, z);
+            dummy.rotation.set(
+              Math.sin(tB * 14.0 + b.phase) * 0.35,
+              -ang,
+              Math.cos(tB * 10.0 + b.phase) * 0.25
+            );
+            dummy.scale.setScalar(b.scale);
+            dummy.updateMatrix();
+            birdMesh.setMatrixAt(i, dummy.matrix);
+          }
+          birdMesh.instanceMatrix.needsUpdate = true;
+        }
+
+        emberPoints.rotation.y = act2T * 0.06;
+        emberPoints.position.y = Math.sin(act2T * 0.5) * 0.2;
+
+        const finalYaw = autoYaw + userOrbitYaw;
+        const finalDist = clamp(camDist + userZoomOffset, 2.8, 11.0);
+        camera.position.x = Math.sin(finalYaw) * finalDist;
+        camera.position.z = Math.cos(finalYaw) * finalDist;
+        camera.position.y = camY + userOrbitPitch * 2.5;
+        camera.lookAt(0, 0.1, 0);
+
+        heartUniforms.uTime.value = act2T;
+        heartUniforms.uBeat.value = beatVal;
+
+        renderer.render(scene, camera);
+      }
+
+      const songSec = usingUploadedAudio ? htmlAudio.currentTime : elapsed;
+      updateLyricsUI(songSec, beatVal, elapsed);
+      renderCodePanel(autoTab, elapsed);
+    }
+
+    window.onload = () => {
+      handleResize();
+      requestAnimationFrame(animate);
+    };
+  })();
+  </script>
+</body>
+</html>
